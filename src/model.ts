@@ -12,6 +12,7 @@ export type Article = {
 export type Settings = {
   alerts: 'text' | 'audio' | 'quiet';
   cooldownMinutes: number;
+  discoveryRadius: number;
   language: Article['language'];
   narration: { enabled: boolean; endpoint: string; model: string; interests: string[]; articleTextConsent: boolean };
 };
@@ -29,11 +30,12 @@ export type Hint = {
 export const DEFAULT_SETTINGS: Settings = {
   alerts: 'text',
   cooldownMinutes: 5,
+  discoveryRadius: 500,
   language: 'en',
   narration: { enabled: false, endpoint: '', model: '', interests: [], articleTextConsent: false },
 };
 
-export const DISCOVERY_RADIUS = 750;
+export const DISCOVERY_RADIUS = DEFAULT_SETTINGS.discoveryRadius;
 
 export function distanceBetween(a: Point, b: Point) {
   const radians = (value: number) => value * Math.PI / 180;
@@ -91,12 +93,13 @@ export function factKey(article: Article) {
 
 export function selectArticle(
   candidates: Article[], point: Point, language: Article['language'], seenIds: Set<string>, seenFacts: Set<string>,
+  radius = DISCOVERY_RADIUS,
 ) {
   let closest: { article: Article; distance: number } | undefined;
   for (const article of candidates) {
     if (article.language !== language || seenIds.has(article.id) || seenFacts.has(factKey(article))) continue;
     const distance = distanceBetween(article.point, point);
-    if (distance <= DISCOVERY_RADIUS && (!closest || distance < closest.distance)) closest = { article, distance };
+    if (distance <= radius && (!closest || distance < closest.distance)) closest = { article, distance };
   }
   return closest;
 }

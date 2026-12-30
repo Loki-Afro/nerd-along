@@ -41,11 +41,14 @@ export function readSettings() {
     narration?: Partial<Settings['narration']>; interests?: string[];
   }>('settings');
   const narration = { ...DEFAULT_SETTINGS.narration, ...saved?.narration };
+  const radius = saved?.discoveryRadius;
   if (!narration.articleTextConsent) narration.enabled = false;
   narration.interests = saved?.narration?.interests ?? saved?.interests ?? [];
   return {
     alerts: saved?.alerts ?? DEFAULT_SETTINGS.alerts,
     cooldownMinutes: saved?.cooldownMinutes ?? DEFAULT_SETTINGS.cooldownMinutes,
+    discoveryRadius: typeof radius === 'number' && Number.isFinite(radius) && radius > 0
+      ? radius : DEFAULT_SETTINGS.discoveryRadius,
     language: saved?.language ?? DEFAULT_SETTINGS.language,
     narration,
   };

@@ -176,9 +176,9 @@ export async function readPackText(article: PackPin, full: boolean) {
   }
 }
 
-export function nearbyPackArticles(point: Point, language: Article['language']) {
+export function nearbyPackArticles(point: Point, language: Article['language'], radius = DISCOVERY_RADIUS) {
   if (!validPoint(point) || point.latitude < 46 || point.latitude > 56 || point.longitude < 4 || point.longitude > 17) return [];
-  const lat = DISCOVERY_RADIUS / 110_000;
+  const lat = radius / 110_000;
   const lon = lat / Math.cos(point.latitude * Math.PI / 180);
   const left = point.longitude - lon, right = point.longitude + lon;
   const bottom = point.latitude - lat, top = point.latitude + lat;
@@ -194,7 +194,7 @@ export function nearbyPackArticles(point: Point, language: Article['language']) 
           ORDER BY (lat - ?) * (lat - ?) + (lon - ?) * (lon - ?) * 0.4 LIMIT 150
         `, bottom, top, left, right, point.latitude, point.latitude, point.longitude, point.longitude)
           .map(row => ({ ...packPin(row, language), extract: cleanWikipediaIntro(row.lead) }))
-          .filter(article => article.extract && distanceBetween(point, article.point) <= DISCOVERY_RADIUS);
+          .filter(article => article.extract && distanceBetween(point, article.point) <= radius);
       } catch {
         return [];
       } finally { db?.closeSync(); }

@@ -13,7 +13,7 @@ import { Hint, parseInterests, Settings } from './model';
 import { getPlayback, playHint, stopHint, subscribeToPlayback } from './playback';
 import { narrationUrl } from './sources';
 import {
-  onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readStatus, saveSettings,
+  onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readStatus, saveScan, saveSettings,
 } from './storage';
 import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
@@ -176,6 +176,7 @@ function Companion() {
   function update(patch: Partial<Settings>) {
     const next = { ...readSettings(), ...patch };
     saveSettings(next);
+    if (patch.discoveryRadius !== undefined) saveScan(null);
     setSettings(next);
   }
 
@@ -352,6 +353,13 @@ function Companion() {
             <Text style={styles.label}>Minimum time between hints</Text>
             <Segment options={[{ id: '3', label: '3 min' }, { id: '5', label: '5 min' }, { id: '10', label: '10 min' }]}
               value={String(settings.cooldownMinutes)} onChange={value => update({ cooldownMinutes: Number(value) })} />
+            <Text style={styles.label}>Discovery radius</Text>
+            <Segment options={[
+              { id: '100', label: '100 m' }, { id: '250', label: '250 m' }, { id: '500', label: '500 m' },
+            ]} value={String(settings.discoveryRadius)} onChange={value => update({ discoveryRadius: Number(value) })} />
+            <Segment options={[
+              { id: '750', label: '750 m' }, { id: '1000', label: '1 km' }, { id: '2000', label: '2 km' },
+            ]} value={String(settings.discoveryRadius)} onChange={value => update({ discoveryRadius: Number(value) })} />
             <Text style={styles.label}>Wikipedia language</Text>
             <Segment options={[{ id: 'en', label: 'English' }, { id: 'de', label: 'German' }]}
               value={settings.language} onChange={language => update({ language })} />

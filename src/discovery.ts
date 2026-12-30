@@ -104,12 +104,12 @@ export async function discover(point: Point, force = false) {
     }
     saveScan({ at: now, point });
 
-    const candidates = nearbyPackArticles(point, settings.language);
+    const candidates = nearbyPackArticles(point, settings.language, settings.discoveryRadius);
     const ids = candidates.map(article => article.id);
     const facts = [...new Set(candidates.map(factKey))];
     const seenIds = new Set(readSeen(ids).map(item => item.article_id));
     const seenFacts = new Set(readSeenFacts(facts));
-    const selection = selectArticle(candidates, point, settings.language, seenIds, seenFacts);
+    const selection = selectArticle(candidates, point, settings.language, seenIds, seenFacts, settings.discoveryRadius);
     if (!selection) {
       updateStatus(session.id, candidates.length ? 'No new places in your downloads nearby.' : 'No downloaded articles nearby.');
       return;
@@ -135,7 +135,7 @@ export async function discover(point: Point, force = false) {
     }
 
     const latest = readSettings();
-    if (latest.language !== article.language) return;
+    if (latest.language !== article.language || distance > latest.discoveryRadius) return;
     if (narrated && !sameNarration(settings.narration, latest.narration)) {
       text = fallback;
       narrated = false;

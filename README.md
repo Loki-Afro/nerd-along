@@ -39,7 +39,7 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 ## Nerd along
 
 1. Open **Nerd Along** and tap **Let’s nerd along**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
-2. The app searches your downloads for the closest eligible article within 750 m. Hints can appear as text notifications, device speech, or in history only.
+2. The app searches your downloads for the closest eligible article within your discovery radius, which defaults to 500 m. Choose 100 m, 250 m, 500 m, 750 m, 1 km, or 2 km in **Settings → Delivery → Discovery radius**. Hints can appear as text notifications, device speech, or in history only.
 3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. Match the pack language in **Settings → Delivery → Wikipedia language**. Choose **Read full article offline** from a hint to read the downloaded text. Update older introduction-only packs to get full articles.
 4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints. Nerd Along remembers previously shown articles and matching excerpts.
 
