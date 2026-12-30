@@ -1,6 +1,6 @@
 {
   "name": "nerd-along",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "main": "index.ts",
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "^11.5.2",
     "expo": "~56.0.0",
     "expo-dev-client": "~56.0.28",
     "expo-file-system": "~56.0.11",

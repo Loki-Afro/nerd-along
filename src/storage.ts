@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { DEFAULT_SETTINGS, factKey, Hint, Point, Settings } from './model';
+import { Article, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -71,6 +71,16 @@ export function readHints() {
 export function readHint(id: string) {
   const row = db().getFirstSync<{ data: string }>('SELECT data FROM hints WHERE id = ?', id);
   return row ? JSON.parse(row.data) as Hint : null;
+}
+
+export function readNearbyHints(point: Point, language: Article['language']) {
+  const latitudeMargin = DISCOVERY_RADIUS / 110_000;
+  return db().getAllSync<{ data: string }>(`
+    SELECT data FROM hints
+    WHERE article_id LIKE ? AND json_extract(data, '$.article.point.latitude') BETWEEN ? AND ?
+  `, `${language}:%`, point.latitude - latitudeMargin, point.latitude + latitudeMargin)
+    .map(row => JSON.parse(row.data) as Hint)
+    .filter(hint => distanceBetween(point, hint.article.point) <= DISCOVERY_RADIUS);
 }
 
 export function onDiscoveryChange(listener: () => void) {

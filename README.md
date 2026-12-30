@@ -45,6 +45,12 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 
 In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
 
+## Map nearby articles
+
+Open **Map** and tap **Find me** if location permission is needed. Pins show Wikipedia articles within 750 m of your location, with separate markers for new articles and articles in your history. Tap a pin to read its hint and open the source. Use **Center on me** after panning.
+
+The OpenStreetMap basemap is served online by OpenFreeMap. In Offline mode, downloaded pins and history remain visible on a plain map background. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
+
 ## Configure optional AI narration
 
 In **Settings → AI narration**, enter a complete HTTPS Chat Completions-compatible endpoint, a model ID, and an optional bearer token. Select **Save provider** and enable **Rewrite live hints**. The endpoint must accept `POST` with `model` and `messages` and return `choices[0].message.content`. The app stores the token in the system credential store and sends it only with requests for its associated endpoint.

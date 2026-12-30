@@ -17,9 +17,11 @@ import {
 } from './storage';
 import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
+import { NearbyMap } from './NearbyMap';
 
 const tabs = [
   { id: 'outing', label: 'Nerd Along', icon: '⌖' },
+  { id: 'map', label: 'Map', icon: '▧' },
   { id: 'downloads', label: 'Downloads', icon: '↓' },
   { id: 'history', label: 'History', icon: '◷' }, { id: 'settings', label: 'Settings', icon: '⚙' },
 ] as const;
@@ -256,7 +258,8 @@ function Companion() {
         <Text style={styles.wordmark}>Nerd Along</Text>
         {settings.offline && <Text style={styles.label}>Offline mode</Text>}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      {tab === 'map' ? <NearbyMap language={settings.language} offline={settings.offline}
+        historyKey={latest?.id} openHint={setActiveHint} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {progress !== '' && <View style={styles.row}><ActivityIndicator color={color.accent} /><Text style={styles.copy}>{progress}</Text></View>}
         {problem !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem}</Text>}
 
@@ -361,7 +364,7 @@ function Companion() {
             {providerMessage !== '' && <Text accessibilityLiveRegion="polite" style={styles.small}>{providerMessage}</Text>}
           </Panel>
         </>}
-      </ScrollView>
+      </ScrollView>}
 
       <View style={styles.nav}>
         {tabs.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }}
