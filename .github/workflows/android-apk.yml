@@ -13,8 +13,12 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
     env:
       EXPO_NO_TELEMETRY: '1'
+      APK_ABI: ${{ matrix.abi }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -45,21 +49,20 @@ jobs:
 
       - name: Assemble the APK
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 "-PreactNativeArchitectures=$APK_ABI"
 
       - name: Verify and stage the APK
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          install -D -m 644 "$apk" dist/nerd-along.apk
-          install -m 644 LICENSE dist/LICENSE
+          packaged_abis=$(unzip -Z1 "$apk" | awk -F / '$1 == "lib" && $3 ~ /\.so$/ { print $2 }' | sort -u)
+          test "$packaged_abis" = "$APK_ABI"
+          install -D -m 644 "$apk" "dist/nerd-along-$APK_ABI.apk"
 
       - uses: actions/upload-artifact@v6
         with:
-          name: nerd-along-apk
-          path: |
-            dist/nerd-along.apk
-            dist/LICENSE
+          name: nerd-along-apk-${{ matrix.abi }}
+          path: dist/nerd-along-${{ matrix.abi }}.apk
           if-no-files-found: error
 
   release:
@@ -68,17 +71,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v7
         with:
-          name: nerd-along-apk
+          pattern: nerd-along-apk-*
           path: dist
+          merge-multiple: true
 
-      - name: Publish APK and license
+      - name: Publish APKs and license
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          files=(dist/nerd-along.apk dist/LICENSE)
+          files=(dist/nerd-along-arm64-v8a.apk dist/nerd-along-x86_64.apk LICENSE)
           if assets=$(gh release view --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME"); then
             for file in "${files[@]}"; do
               if ! grep -Fxq -- "${file##*/}" <<< "$assets"; then
@@ -87,6 +95,6 @@ jobs:
             done
           else
             gh release create --verify-tag --title "Nerd Along $GITHUB_REF_NAME" \
-              --notes 'Debug-signed Android prototype for ARM64 phones and x86-64 emulators.' \
+              --notes 'Download nerd-along-arm64-v8a.apk for ARM64 phones and emulators or nerd-along-x86_64.apk for x86-64 emulators. Both APKs are debug-signed.' \
               -- "$GITHUB_REF_NAME" "${files[@]}"
           fi
