@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Article, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, factKey, Hint, Point, Settings } from './model';
+import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -63,14 +63,21 @@ export function deleteStatePack(pack: StatePack) {
   writeState('statePacks', readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language));
 }
 
+function decodeHint({ data }: { data: string }): Hint {
+  const hint = JSON.parse(data) as Hint;
+  hint.article.extract = cleanWikipediaIntro(hint.article.extract);
+  if (!hint.narrated) hint.text = cleanWikipediaIntro(hint.text);
+  return hint;
+}
+
 export function readHints() {
   return db().getAllSync<{ data: string }>('SELECT data FROM hints ORDER BY created DESC LIMIT 100')
-    .map(row => JSON.parse(row.data) as Hint);
+    .map(decodeHint);
 }
 
 export function readHint(id: string) {
   const row = db().getFirstSync<{ data: string }>('SELECT data FROM hints WHERE id = ?', id);
-  return row ? JSON.parse(row.data) as Hint : null;
+  return row ? decodeHint(row) : null;
 }
 
 export function readNearbyHints(point: Point, language: Article['language']) {
@@ -79,7 +86,7 @@ export function readNearbyHints(point: Point, language: Article['language']) {
     SELECT data FROM hints
     WHERE article_id LIKE ? AND json_extract(data, '$.article.point.latitude') BETWEEN ? AND ?
   `, `${language}:%`, point.latitude - latitudeMargin, point.latitude + latitudeMargin)
-    .map(row => JSON.parse(row.data) as Hint)
+    .map(decodeHint)
     .filter(hint => distanceBetween(point, hint.article.point) <= DISCOVERY_RADIUS);
 }
 

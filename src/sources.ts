@@ -1,4 +1,4 @@
-import { Article, excerpt, Point, Settings, validPoint } from './model';
+import { Article, cleanWikipediaIntro, excerpt, Point, Settings, validPoint } from './model';
 
 type WikiLocation = { pageid: number; lat: number; lon: number };
 type WikiPage = { pageid: number; title: string; extract?: string };
@@ -41,13 +41,14 @@ export async function nearbyArticles(point: Point, radius: number, language: Art
     });
     for (const page of pages?.pages ?? []) {
       const match = batch.find(item => item.pageid === page.pageid);
-      if (!match || !page.extract?.trim()) continue;
+      const lead = cleanWikipediaIntro(page.extract ?? '').trim();
+      if (!match || !lead) continue;
       const articlePoint = { latitude: match.lat, longitude: match.lon };
       if (!validPoint(articlePoint)) continue;
       const url = `https://${language}.wikipedia.org/?curid=${page.pageid}`;
       articles.push({
         id: `${language}:${page.pageid}`, title: page.title, url,
-        extract: excerpt(page.extract, 1_800), point: articlePoint, language,
+        extract: excerpt(lead, 1_800), point: articlePoint, language,
       });
     }
   }

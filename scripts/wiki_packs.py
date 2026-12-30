@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 STATES_PATH = Path(__file__).resolve().parents[1] / "src/data/german-states.json"
 DUMPS = "https://dumps.wikimedia.org/other/cirrus_search_index"
 USER_AGENT = "NerdAlongPacks/1.0 (https://github.com/Loki-Afro/nerd-along)"
+INTRO_MARKERS = re.compile(r"^(?:i[0-9]{1,3}\s*)*i[0-9]{1,3}(?:\s+|$)")
 NOTICE = (
     "Wikipedia contributors. Text is available under CC BY-SA 4.0 "
     "(https://creativecommons.org/licenses/by-sa/4.0/). Plain-text introductions "
@@ -64,7 +65,7 @@ def article_row(document, states):
     if not state:
         return None
     title = document.get("title", "").strip()
-    lead = " ".join((document.get("opening_text") or "").split())
+    lead = INTRO_MARKERS.sub("", " ".join((document.get("opening_text") or "").split()))
     page_id = document.get("page_id")
     if not title or not lead or not isinstance(page_id, int) or page_id <= 0:
         return None

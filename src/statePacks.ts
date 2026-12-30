@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Article, DISCOVERY_RADIUS, distanceBetween, Point, validPoint } from './model';
+import { Article, cleanWikipediaIntro, DISCOVERY_RADIUS, distanceBetween, Point, validPoint } from './model';
 import { germanStates, isStateCode } from './regions';
 import { readStatePacks, saveStatePack, deleteStatePack } from './storage';
 
@@ -119,9 +119,9 @@ export function nearbyPackArticles(point: Point, language: Article['language']) 
           ORDER BY (lat - ?) * (lat - ?) + (lon - ?) * (lon - ?) * 0.4 LIMIT 150
         `, bottom, top, left, right, point.latitude, point.latitude, point.longitude, point.longitude)
           .map(({ page_id, title, lead, lat: latitude, lon: longitude }): Article => ({
-            id: `${language}:${page_id}`, title, extract: lead, point: { latitude, longitude }, language,
+            id: `${language}:${page_id}`, title, extract: cleanWikipediaIntro(lead), point: { latitude, longitude }, language,
             url: `https://${language}.wikipedia.org/?curid=${page_id}`,
-          })).filter(article => distanceBetween(point, article.point) <= DISCOVERY_RADIUS);
+          })).filter(article => article.extract && distanceBetween(point, article.point) <= DISCOVERY_RADIUS);
       } catch {
         return [];
       } finally { db?.closeSync(); }

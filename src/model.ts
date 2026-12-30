@@ -63,6 +63,11 @@ export function normalize(value: string) {
   return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+export function cleanWikipediaIntro(value: string) {
+  // CirrusSearch can prefix article text with markers such as i16i16i18 or i7 i11 i13.
+  return value.trimStart().replace(/^(?:i[0-9]{1,3}\s*)*i[0-9]{1,3}(?:\s+|$)/, '');
+}
+
 export function excerpt(value: string, limit = 430) {
   const clean = value.replace(/\s+/g, ' ').trim();
   if (clean.length <= limit) return clean;
