@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Extract geotagged article introductions
+      - name: Extract geotagged plain-text articles
         run: >-
           python3 scripts/wiki_packs.py extract
           --snapshot "$SNAPSHOT" --language "$LANGUAGE" --part "$PART" --parts 4 --output rows
@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 scripts/wiki_packs.py merge --snapshot "$SNAPSHOT" --language de --input rows --output packs
           python3 scripts/wiki_packs.py merge --snapshot "$SNAPSHOT" --language en --input rows --output packs
-          packs=(packs/*.sqlite)
+          packs=(packs/*-full.sqlite)
           test "${#packs[@]}" -eq 32
 
       - name: Publish the state packs
@@ -73,15 +73,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          files=(packs/*.sqlite packs/ATTRIBUTION.txt)
+          files=(packs/*-full.sqlite packs/ATTRIBUTION-full.txt)
           if assets=$(gh release view wiki-packs --json assets --jq '.assets[].name'); then
             for file in "${files[@]}"; do
               if ! grep -Fxq -- "${file##*/}" <<< "$assets"; then
-                gh release upload wiki-packs "$file"
+              gh release upload wiki-packs "$file"
               fi
             done
           else
             gh release create wiki-packs "${files[@]}" --target "$GITHUB_SHA" --prerelease --latest=false \
               --title 'Wikipedia offline state packs' \
-              --notes 'German and English geotagged Wikipedia introductions for Nerd Along. See ATTRIBUTION.txt for CC BY-SA 4.0 and source details.'
+              --notes 'German and English geotagged Wikipedia plain-text articles for Nerd Along. See ATTRIBUTION-full.txt for CC BY-SA 4.0 and source details.'
           fi
