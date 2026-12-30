@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - '**'
+      - '!wiki-packs'
 
 permissions:
   contents: read
