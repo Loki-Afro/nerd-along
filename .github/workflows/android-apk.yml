@@ -60,3 +60,32 @@ jobs:
             dist/nerd-along.apk
             dist/LICENSE
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: nerd-along-apk
+          path: dist
+
+      - name: Publish APK and license
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(dist/nerd-along.apk dist/LICENSE)
+          if assets=$(gh release view --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME"); then
+            for file in "${files[@]}"; do
+              if ! grep -Fxq -- "${file##*/}" <<< "$assets"; then
+                gh release upload -- "$GITHUB_REF_NAME" "$file"
+              fi
+            done
+          else
+            gh release create --verify-tag --title "Nerd Along $GITHUB_REF_NAME" \
+              --notes 'Debug-signed Android prototype for ARM64 phones and x86-64 emulators.' \
+              -- "$GITHUB_REF_NAME" "${files[@]}"
+          fi
