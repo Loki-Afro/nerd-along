@@ -1,0 +1,87 @@
+name: Build Wikipedia state packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Wikimedia CirrusSearch snapshot date (YYYYMMDD)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-packs
+
+jobs:
+  extract:
+    strategy:
+      matrix:
+        language: [de, en]
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SNAPSHOT: ${{ inputs.snapshot }}
+      LANGUAGE: ${{ matrix.language }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Extract geotagged article introductions
+        run: >-
+          python3 scripts/wiki_packs.py extract
+          --snapshot "$SNAPSHOT" --language "$LANGUAGE" --part "$PART" --parts 4 --output rows
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wiki-rows-${{ matrix.language }}-${{ matrix.part }}
+          path: rows/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: extract
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      SNAPSHOT: ${{ inputs.snapshot }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: wiki-rows-*
+          path: rows
+          merge-multiple: true
+
+      - name: Build and verify 32 state packs
+        run: |
+          python3 scripts/wiki_packs.py merge --snapshot "$SNAPSHOT" --language de --input rows --output packs
+          python3 scripts/wiki_packs.py merge --snapshot "$SNAPSHOT" --language en --input rows --output packs
+          packs=(packs/*.sqlite)
+          test "${#packs[@]}" -eq 32
+
+      - name: Publish the state packs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(packs/*.sqlite packs/ATTRIBUTION.txt)
+          if assets=$(gh release view wiki-packs --json assets --jq '.assets[].name'); then
+            for file in "${files[@]}"; do
+              if ! grep -Fxq -- "${file##*/}" <<< "$assets"; then
+                gh release upload wiki-packs "$file"
+              fi
+            done
+          else
+            gh release create wiki-packs "${files[@]}" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title 'Wikipedia offline state packs' \
+              --notes 'German and English geotagged Wikipedia introductions for Nerd Along. See ATTRIBUTION.txt for CC BY-SA 4.0 and source details.'
+          fi
