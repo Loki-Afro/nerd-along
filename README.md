@@ -34,7 +34,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Open the **Build Android APK** run in the repository’s **Actions** tab and download the **nerd-along-apk** artifact. It contains the license and `nerd-along.apk`, a debug-signed APK for ARM64 phones and x86-64 emulators. Extract it and run `adb install -r nerd-along.apk` to install it on a connected device.
+Once the **Build Android APK** workflow succeeds, open the matching entry under **Releases**. Download `nerd-along.apk` for ARM64 phones or x86-64 emulators. The release includes the license, and the same files are available in the **nerd-along-apk** Actions artifact. Install the debug-signed build on a connected device with `adb install -r nerd-along.apk`.
 
 ## Try an outing
 
