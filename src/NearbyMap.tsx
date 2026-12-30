@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Camera, GeoJSONSource, Layer, Map as NativeMap } from '@maplibre/maplibre-react-native';
-import type { CameraRef, GeoJSONSourceRef, InitialViewState, MapProps, MapRef, ViewState } from '@maplibre/maplibre-react-native';
+import type { CameraRef, InitialViewState, MapProps, MapRef, ViewState } from '@maplibre/maplibre-react-native';
 import { Article, distanceBetween, excerpt, Hint, Point, validPoint } from './model';
 import { readPackText, visiblePackPins } from './statePacks';
 import type { PackPin, StatePack } from './statePacks';
@@ -30,7 +30,6 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
   { language: Article['language']; installed: StatePack[]; historyKey?: string; openHint: (hint: Hint) => void; openDownloads: () => void }) {
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
-  const markerSource = useRef<GeoJSONSourceRef>(null);
   const mapReady = useRef(false);
   const centered = useRef(false);
   const requestedLocation = useRef(false);
@@ -118,14 +117,22 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
     }
   }, [point]);
 
-  const features = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({
-    type: 'FeatureCollection',
-    features: pins.map(pin => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: coordinates(pin.point) },
-      properties: { id: pin.id, seen: seen.has(pin.id) },
-    })),
-  }), [pins, seen]);
+  const markers = useMemo(() => {
+    const fresh: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    const visited: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    for (const pin of pins) {
+      const feature: GeoJSON.Feature<GeoJSON.Point> = {
+        type: 'Feature', id: pin.id,
+        geometry: { type: 'Point', coordinates: coordinates(pin.point) },
+        properties: { id: pin.id },
+      };
+      (seen.has(pin.id) ? visited : fresh).push(feature);
+    }
+    return {
+      fresh: { type: 'FeatureCollection', features: fresh } as GeoJSON.FeatureCollection<GeoJSON.Point>,
+      visited: { type: 'FeatureCollection', features: visited } as GeoJSON.FeatureCollection<GeoJSON.Point>,
+    };
+  }, [pins, seen]);
   const selected = pins.find(pin => pin.id === selectedId);
 
   function selectPin(id: string) {
@@ -197,40 +204,34 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
       logo={false}
     >
       <Camera ref={camera} initialViewState={initialCamera} />
-      <GeoJSONSource ref={markerSource} id="nearby-wikipedia" data={features} cluster clusterRadius={32} clusterMaxZoom={14}
-        onPress={event => {
-          const feature = event.nativeEvent.features[0];
-          if (!feature) return;
-          event.stopPropagation();
-          const cluster = feature.properties?.cluster_id;
-          if (typeof cluster === 'number' && feature.geometry.type === 'Point') {
-            const [longitude, latitude] = feature.geometry.coordinates;
-            void markerSource.current?.getClusterExpansionZoom(cluster)
-              .then(zoom => camera.current?.easeTo({ center: [longitude, latitude], zoom })).catch(() => undefined);
-          } else if (typeof feature.properties?.id === 'string') {
-            selectPin(feature.properties.id);
-          }
-        }}>
-        <Layer id="wiki-clusters" type="circle" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24}
-          filter={['has', 'point_count']} paint={{
-          'circle-radius': 14, 'circle-color': colors.contrast, 'circle-stroke-width': 2, 'circle-stroke-color': colors.unseen,
-        }} />
-        {!tilesUnavailable && <Layer id="wiki-cluster-counts" type="symbol" afterId="wiki-clusters" minzoom={0} maxzoom={24}
-          filter={['has', 'point_count']} layout={{
-          'text-field': ['to-string', ['get', 'point_count']], 'text-size': 11,
-        }} paint={{ 'text-color': color.text }} />}
-        <Layer id="wiki-pins" type="circle" afterId="wiki-clusters" minzoom={0} maxzoom={24}
-          filter={['!', ['has', 'point_count']]} paint={{
-          'circle-radius': ['case', ['==', ['get', 'seen'], true], 5, 8],
-          'circle-color': ['case', ['==', ['get', 'seen'], true], colors.seen, colors.unseen],
-          'circle-stroke-color': ['case', ['==', ['get', 'seen'], true], '#ffffff', colors.contrast],
-          'circle-stroke-width': 2,
-        }} />
-      </GeoJSONSource>
+      {pins.length > 0 && <>
+        <GeoJSONSource id="wiki-new-source" data={markers.fresh} cluster={false} maxzoom={18}
+          onPress={event => {
+            const id = event.nativeEvent.features[0]?.properties?.id;
+            if (typeof id === 'string') { event.stopPropagation(); selectPin(id); }
+          }}>
+          <Layer id="wiki-new-pins" type="circle" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24}
+            paint={{
+              'circle-radius': 7, 'circle-color': colors.unseen,
+              'circle-stroke-width': 2, 'circle-stroke-color': colors.contrast,
+            }} />
+        </GeoJSONSource>
+        <GeoJSONSource id="wiki-seen-source" data={markers.visited} cluster={false} maxzoom={18}
+          onPress={event => {
+            const id = event.nativeEvent.features[0]?.properties?.id;
+            if (typeof id === 'string') { event.stopPropagation(); selectPin(id); }
+          }}>
+          <Layer id="wiki-seen-pins" type="circle" afterId="wiki-new-pins" minzoom={0} maxzoom={24}
+            paint={{
+              'circle-radius': 7, 'circle-color': colors.seen,
+              'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
+            }} />
+        </GeoJSONSource>
+      </>}
       {point && <GeoJSONSource id="current-location" data={{
         type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates(point) },
       }}>
-        <Layer id="location-dot" type="circle" afterId="wiki-pins" minzoom={0} maxzoom={24} paint={{
+        <Layer id="location-dot" type="circle" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24} paint={{
           'circle-radius': 5, 'circle-color': colors.location, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
         }} />
       </GeoJSONSource>}

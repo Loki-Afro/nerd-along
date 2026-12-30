@@ -47,7 +47,7 @@ In audio mode, Android attempts to speak while you’re nerding along. Backgroun
 
 ## Map downloaded articles
 
-**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with clusters as you zoom out. Distinct markers identify new articles and articles in your history.
+**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with individual markers as you zoom out. Distinct markers identify new articles and articles in your history.
 
 The OpenStreetMap basemap is served online by OpenFreeMap. Downloaded pins remain visible on a plain background if the basemap fails to load. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
 
