@@ -6,6 +6,7 @@ import * as Speech from 'expo-speech';
 import * as TaskManager from 'expo-task-manager';
 import { Article, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Point, selectArticle, validPoint } from './model';
 import { nearbyArticles, narrate } from './sources';
+import { nearbyPackArticles } from './statePacks';
 import {
   readAreas, readMemory, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
   saveOutingMode, saveSession, saveStatus,
@@ -110,6 +111,9 @@ export async function discover(point: Point, force = false) {
 
     const areas = readAreas();
     const candidates = new Map<string, { article: Article; origin: Hint['origin'] }>();
+    for (const article of nearbyPackArticles(point, settings.language)) {
+      candidates.set(article.id, { article, origin: 'offline' });
+    }
     for (const area of areas) {
       if (distanceBetween(point, area.center) > area.radius) continue;
       for (const article of area.articles) {

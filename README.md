@@ -40,7 +40,7 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 
 1. Open **Outing** and choose **Start outing**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
 2. Set keywords in **Settings**, with optional area-specific keywords in **Areas**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
-3. In **Areas**, add a center using your current location or typed coordinates. Choose a 2, 5, or 10 km radius and **Save & download**. In **Settings**, turn on **Offline mode** and try an outing within that area. Each download contains coordinates and introductory excerpts for up to 50 Wikipedia articles in the selected language. Opening the full source article requires a connection.
+3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. In **Settings**, match the Wikipedia language to the downloaded pack and turn on **Offline mode** to use downloads exclusively. You can still save a small custom area from **Areas**. Opening the full article requires a connection.
 4. Pause the outing to stop location updates. Resume when you want to discover again. **History** shows the 100 most recent hints. Previously shown articles and matching excerpts are remembered across outings.
 
 In audio mode, Android attempts to speak while the outing is running. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
@@ -50,6 +50,12 @@ In audio mode, Android attempts to speak while the outing is running. Background
 In **Settings → AI narration**, enter a complete HTTPS Chat Completions-compatible endpoint, a model ID, and an optional bearer token. Select **Save provider** and enable **Rewrite live hints**. The endpoint must accept `POST` with `model` and `messages` and return `choices[0].message.content`. The app stores the token in the system credential store and sends it only with requests for its associated endpoint.
 
 The provider receives the source title, excerpt, and language. The original article remains linked in each hint. Disabled, failed, and offline narration use the Wikipedia excerpt.
+
+## Publish Wikipedia state packs
+
+Run the **Build Wikipedia state packs** workflow with an available `YYYYMMDD` CirrusSearch snapshot date. It filters the German and English content snapshots by primary article coordinates, generates 32 SQLite files, and publishes them to the dedicated `wiki-packs` release. The app reads available filenames and byte sizes from that release. Each snapshot uses new asset names, so existing downloads can be updated independently of the APK. [Available CirrusSearch snapshots](https://dumps.wikimedia.org/other/cirrus_search_index/)
+
+State boundaries are generalized Natural Earth data from [PiSpace Maps](https://maps.pispace.eu/data/germany/). Packs include Wikipedia introductions, coordinates, and article IDs. Pack attribution is available in the SQLite metadata and the release’s `ATTRIBUTION.txt`.
 
 ## Prototype acceptance criteria
 

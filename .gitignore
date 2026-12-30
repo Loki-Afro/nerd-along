@@ -4,6 +4,7 @@ android/
 ios/
 dist/
 *.tsbuildinfo
+__pycache__/
 
 # Local configuration and signing material
 .env

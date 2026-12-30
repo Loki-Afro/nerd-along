@@ -1,5 +1,6 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
 import { Area, DEFAULT_SETTINGS, factKey, Hint, Point, Settings } from './model';
+import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
 type Scan = { point: Point; at: number };
@@ -52,6 +53,16 @@ export function readScan() { return readState<Scan>('scan'); }
 export function saveScan(scan: Scan | null) { writeState('scan', scan); }
 export function readStatus() { return readState<string>('status'); }
 export function saveStatus(status: string) { writeState('status', status); }
+
+export function readStatePackPromptDismissed() { return readState<boolean>('statePackPromptDismissed') ?? false; }
+export function dismissStatePackPrompt() { writeState('statePackPromptDismissed', true); }
+export function readStatePacks() { return readState<StatePack[]>('statePacks') ?? []; }
+export function saveStatePack(pack: StatePack) {
+  writeState('statePacks', [...readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language), pack]);
+}
+export function deleteStatePack(pack: StatePack) {
+  writeState('statePacks', readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language));
+}
 
 export function readAreas() {
   return db().getAllSync<{ data: string }>('SELECT data FROM areas ORDER BY rowid DESC')

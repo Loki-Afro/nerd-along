@@ -17,9 +17,11 @@ import {
   saveArea, saveSettings,
 } from './storage';
 import { Button, color, Field, Panel, Segment, styles } from './ui';
+import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
 
 const tabs = [
   { id: 'outing', label: 'Outing', icon: '⌖' }, { id: 'areas', label: 'Areas', icon: '◇' },
+  { id: 'downloads', label: 'Downloads', icon: '↓' },
   { id: 'history', label: 'History', icon: '◷' }, { id: 'settings', label: 'Settings', icon: '⚙' },
 ] as const;
 type Tab = typeof tabs[number]['id'];
@@ -71,6 +73,7 @@ function reportPlaybackError(error: unknown) { Alert.alert('Could not play the h
 function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
   const [settings, setSettings] = useState(readSettings);
+  const statePacks = useStatePackDownloads(settings.language, !settings.offline || tab === 'downloads');
   const [areas, setAreas] = useState(readAreas);
   const [hints, setHints] = useState(readHints);
   const [session, setSession] = useState(readSession);
@@ -309,6 +312,7 @@ function Companion() {
         {problem !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem}</Text>}
 
         {tab === 'outing' && <>
+          <StatePackSuggestion data={statePacks} language={settings.language} browse={() => selectTab('downloads')} />
           <View style={styles.hero}>
             <View accessible={false} pointerEvents="none" style={styles.heroArt}>
               {[62, 96, 130, 165].map(size => <View key={size} style={[styles.ring, { width: size, height: size }]} />)}
@@ -341,7 +345,7 @@ function Companion() {
               <Text style={styles.copy}>New hints will appear here and stay in your history.</Text>
               <View style={styles.row}><Button label="Try a sample hint" onPress={() => setActiveHint(demo)} /></View>
             </Panel>}
-          {settings.offline && <Button label="Manage offline areas" onPress={() => selectTab('areas')} />}
+          {settings.offline && <Button label="Manage downloads" onPress={() => selectTab('downloads')} />}
         </>}
 
         {tab === 'areas' && <>
@@ -380,6 +384,8 @@ function Companion() {
             </View>
           </Panel>)}
         </>}
+
+        {tab === 'downloads' && <StatePackBrowser data={statePacks} discoveryLanguage={settings.language} />}
 
         {tab === 'history' && <>
           <Text accessibilityRole="header" style={styles.title}>History</Text>
@@ -469,6 +475,9 @@ function Companion() {
             <Panel>
               <Text style={styles.subtitle}>Source</Text>
               <Text style={styles.copy}>{activeHint.article.title} · Wikipedia contributors</Text>
+              {activeHint.origin !== 'demo' && <Text style={styles.small}>
+                {activeHint.narrated ? 'Adapted from the Wikipedia introduction.' : 'Wikipedia introduction, shortened for this hint.'}
+              </Text>}
               <View style={styles.row}>
                 <Button label="Open Wikipedia article" onPress={() => { void Linking.openURL(activeHint.article.url).catch(error => Alert.alert('Could not open Wikipedia', errorText(error))); }} />
                 <Button label="CC BY-SA 4.0" variant="plain" onPress={() => { void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/').catch(error => Alert.alert('Could not open license', errorText(error))); }} />

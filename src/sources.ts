@@ -20,7 +20,7 @@ async function wiki<T>(language: Article['language'], params: Record<string, str
   const query = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params });
   const result = await requestJson<{ query?: T; error?: { info: string } }>(
     `https://${host}/w/api.php?${query}`,
-    { headers: { 'Api-User-Agent': 'NerdAlong/0.1 (app.placecompanion.prototype)' } },
+    { headers: { 'Api-User-Agent': 'NerdAlong/0.2 (https://github.com/Loki-Afro/nerd-along)' } },
   );
   if (result.error) throw new Error(result.error.info);
   return result.query;
