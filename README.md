@@ -1,0 +1,64 @@
+# Nerd Along
+
+An Android-first Expo app for Android and iOS that surfaces nearby Wikipedia articles while someone walks or rides. The interface and project documentation are in English. Wikipedia discovery supports English and German.
+
+See the [architecture decision records](docs/adr/README.md).
+
+## Run locally
+
+Use Node.js 22, an Android SDK setup with API 36 and NDK `27.1.12297006`, and JDK 17 or 21 for Android. Use macOS with Xcode 26.4 or newer for iOS. [Expo SDK 56 platform requirements](https://docs.expo.dev/versions/v56.0.0/)
+
+```sh
+npm ci
+npm run android
+```
+
+On macOS, use `npm run ios` instead. For subsequent development sessions start Metro with `npm start` and open the installed development client. Use a device build for location and background notification testing.
+
+To assemble an Android prototype APK without a Metro connection, generate the native project and run Gradle.
+
+```sh
+npx expo prebuild --platform android --no-install
+cd android
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+```
+
+The APK is at `android/app/build/outputs/apk/release/app-release.apk` relative to the project root. The generated release build uses the Android debug key for local installation.
+
+## Build an APK on GitHub
+
+Push a tag for a commit that includes the workflow. For example, after connecting the `nerd-along` repository as `origin` and pushing the project, run:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Open the **Build Android APK** run in the repository’s **Actions** tab and download the **nerd-along-apk** artifact. It contains the license and `nerd-along.apk`, a debug-signed APK for ARM64 phones and x86-64 emulators. Extract it and run `adb install -r nerd-along.apk` to install it on a connected device.
+
+## Try an outing
+
+1. Open **Outing** and choose **Start outing**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
+2. Set keywords in **Settings**, with optional area-specific keywords in **Areas**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
+3. In **Areas**, add a center using your current location or typed coordinates. Choose a 2, 5, or 10 km radius and **Save & download**. In **Settings**, turn on **Offline mode** and try an outing within that area. Each download contains coordinates and introductory excerpts for up to 50 Wikipedia articles in the selected language. Opening the full source article requires a connection.
+4. Pause the outing to stop location updates. Resume when you want to discover again. **History** shows the 100 most recent hints. Previously shown articles and matching excerpts are remembered across outings.
+
+In audio mode, Android attempts to speak while the outing is running. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
+
+## Configure optional AI narration
+
+In **Settings → AI narration**, enter a complete HTTPS Chat Completions-compatible endpoint, a model ID, and an optional bearer token. Select **Save provider** and enable **Rewrite live hints**. The endpoint must accept `POST` with `model` and `messages` and return `choices[0].message.content`. The app stores the token in the system credential store and sends it only with requests for its associated endpoint.
+
+The provider receives the source title, excerpt, and language. The original article remains linked in each hint. Disabled, failed, and offline narration use the Wikipedia excerpt.
+
+## Prototype acceptance criteria
+
+- Start a walk and discover a nearby Wikipedia article. Open its original source from the hint or from history.
+- Enter interests as keywords and set interests for a specific area. Switch between strict matching and occasional discoveries outside those interests.
+- Download article excerpts and geographic data for an area. Disconnect and discover a nearby article from the download without an AI model.
+- Pause and resume discovery. Check that hints are spaced out and that previously shown places or facts are suppressed.
+- Select how hints are delivered. Check background discovery, notifications, and audio on a device with the required permissions, subject to the agreed prototype scope.
+
+## License
+
+Nerd Along’s original code and documentation are available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Third-party dependencies and Wikipedia content are available under their respective licenses.

@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Nerd Along",
+    "slug": "nerd-along",
+    "version": "0.1.0",
+    "ios": {
+      "bundleIdentifier": "app.placecompanion.prototype",
+      "supportsTablet": true
+    },
+    "android": { "package": "app.placecompanion.prototype" },
+    "plugins": [
+      ["expo-location", {
+        "locationWhenInUsePermission": "Nerd Along uses your location to find Wikipedia articles near you.",
+        "locationAlwaysAndWhenInUsePermission": "During an active outing, Nerd Along uses your location with the screen locked to discover nearby places. Pause the outing to stop location updates.",
+        "isIosBackgroundLocationEnabled": true,
+        "isAndroidBackgroundLocationEnabled": true,
+        "isAndroidForegroundServiceEnabled": true
+      }],
+      "expo-notifications",
+      "expo-secure-store",
+      "./plugins/with-android-gradle"
+    ]
+  }
+}

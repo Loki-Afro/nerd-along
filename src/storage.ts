@@ -1,0 +1,115 @@
+import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
+import { Area, DEFAULT_SETTINGS, factKey, Hint, Point, Settings } from './model';
+
+type Session = { id: string; background: boolean };
+type Scan = { point: Point; at: number };
+
+let database: SQLiteDatabase | undefined;
+
+function db() {
+  if (database) return database;
+  const connection = openDatabaseSync('place-companion.db', { enableChangeListener: true });
+  connection.execSync(`
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS areas (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS hints (
+      id TEXT PRIMARY KEY,
+      article_id TEXT NOT NULL UNIQUE,
+      fact TEXT NOT NULL UNIQUE,
+      created INTEGER NOT NULL,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS hints_created ON hints(created DESC);
+  `);
+  database = connection;
+  return connection;
+}
+
+function readState<T>(key: string) {
+  const row = db().getFirstSync<{ value: string }>('SELECT value FROM state WHERE key = ?', key);
+  return row ? JSON.parse(row.value) as T : null;
+}
+
+function writeState(key: string, value: unknown) {
+  db().runSync('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)', key, JSON.stringify(value));
+}
+
+export function readSettings() {
+  const saved = readState<Partial<Settings>>('settings');
+  return { ...DEFAULT_SETTINGS, ...saved, narration: { ...DEFAULT_SETTINGS.narration, ...saved?.narration } };
+}
+
+export function saveSettings(settings: Settings) { writeState('settings', settings); }
+export function readSession() { return readState<Session>('session'); }
+export function saveSession(session: Session | null) {
+  writeState('session', session);
+}
+export function readOutingMode() { return readState<boolean>('outingMode'); }
+export function saveOutingMode(background: boolean) { writeState('outingMode', background); }
+export function readScan() { return readState<Scan>('scan'); }
+export function saveScan(scan: Scan | null) { writeState('scan', scan); }
+export function readStatus() { return readState<string>('status'); }
+export function saveStatus(status: string) { writeState('status', status); }
+
+export function readAreas() {
+  return db().getAllSync<{ data: string }>('SELECT data FROM areas ORDER BY rowid DESC')
+    .map(row => JSON.parse(row.data) as Area);
+}
+
+export function saveArea(area: Area) {
+  db().runSync('INSERT INTO areas VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
+    area.id, JSON.stringify(area));
+}
+
+export function deleteArea(id: string) { db().runSync('DELETE FROM areas WHERE id = ?', id); }
+
+export function readHints() {
+  return db().getAllSync<{ data: string }>('SELECT data FROM hints ORDER BY created DESC LIMIT 100')
+    .map(row => JSON.parse(row.data) as Hint);
+}
+
+export function readHint(id: string) {
+  const row = db().getFirstSync<{ data: string }>('SELECT data FROM hints WHERE id = ?', id);
+  return row ? JSON.parse(row.data) as Hint : null;
+}
+
+export function onDiscoveryChange(listener: () => void) {
+  return addDatabaseChangeListener(event => {
+    if (event.databaseName === 'main' && (event.tableName === 'hints' || event.tableName === 'state')) listener();
+  });
+}
+
+export function readMemory() {
+  const row = db().getFirstSync<{ last: number | null; total: number }>(
+    'SELECT MAX(created) AS last, COUNT(*) AS total FROM hints',
+  );
+  return { last: row?.last ?? 0, total: row?.total ?? 0 };
+}
+
+export function readSeen(candidates: string[]) {
+  if (!candidates.length) return [];
+  return db().getAllSync<{ article_id: string; fact: string }>(
+    `SELECT article_id, fact FROM hints WHERE article_id IN (${candidates.map(() => '?').join(',')})`,
+    ...candidates,
+  );
+}
+
+export function readSeenFacts(facts: string[]) {
+  if (!facts.length) return [];
+  return db().getAllSync<{ fact: string }>(
+    `SELECT fact FROM hints WHERE fact IN (${facts.map(() => '?').join(',')})`, ...facts,
+  ).map(row => row.fact);
+}
+
+export function recordHint(hint: Hint, sessionId: string, cooldown: number) {
+  const result = db().runSync(`
+    INSERT OR IGNORE INTO hints (id, article_id, fact, created, data)
+    SELECT ?, ?, ?, ?, ?
+    WHERE json_extract((SELECT value FROM state WHERE key = 'session'), '$.id') = ?
+      AND NOT EXISTS (SELECT 1 FROM hints WHERE created > ?)
+  `, hint.id, hint.article.id, factKey(hint.article), hint.timestamp, JSON.stringify(hint), sessionId,
+  hint.timestamp - cooldown);
+  return result.changes > 0;
+}
