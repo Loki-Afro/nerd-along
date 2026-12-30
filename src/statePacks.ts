@@ -74,8 +74,7 @@ export async function downloadStatePack(pack: StatePack) {
       if (!info || info.state !== pack.state || info.language !== pack.language || info.version !== pack.version
         || info.format !== 1 || !article) throw new Error('The downloaded state pack is invalid.');
     } finally { await db.closeAsync(); }
-    if (destination.exists) destination.delete();
-    partial.move(destination);
+    partial.moveSync(destination, { overwrite: true });
     saveStatePack(pack);
     if (old && old.file !== pack.file) removePackFile(old);
   } finally {
