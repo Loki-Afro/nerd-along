@@ -17,6 +17,15 @@ STATES_PATH = Path(__file__).resolve().parents[1] / "src/data/german-states.json
 DUMPS = "https://dumps.wikimedia.org/other/cirrus_search_index"
 USER_AGENT = "NerdAlongPacks/1.0 (https://github.com/Loki-Afro/nerd-along)"
 INTRO_MARKERS = re.compile(r"^(?:i[0-9]{1,3}\s*)*i[0-9]{1,3}(?:\s+|$)")
+COMPASS_DEGREES = r"""[0-9]{1,3}(?:[.,][0-9]+)?\s*°(?:\s*[0-9]{1,2}\s*['′](?:\s*[0-9]{1,2}(?:[.,][0-9]+)?\s*["″])?)?\s*"""
+COMPASS_PAIR = rf"{COMPASS_DEGREES}[NS][\s,;]+{COMPASS_DEGREES}[EOW]"
+DECIMAL = r"[+-]?[0-9]{1,3}\.[0-9]+"
+SLASH = r"[\s\uFEFF]*/[\s\uFEFF]*"
+INTRO_COORDINATES = re.compile(
+    r"^(?:[0-9+.,;\s-]*(?:Koordinaten|Coordinates):\s*)?"
+    rf"{COMPASS_PAIR}(?={SLASH}|\s|$)"
+    rf"(?:{SLASH}{COMPASS_PAIR})?(?:{SLASH}{DECIMAL}\s*;\s*{DECIMAL}(?=\s|$))?\s*"
+)
 NOTICE = (
     "Wikipedia contributors. Text is available under CC BY-SA 4.0 "
     "(https://creativecommons.org/licenses/by-sa/4.0/). Plain-text introductions "
@@ -66,6 +75,7 @@ def article_row(document, states):
         return None
     title = document.get("title", "").strip()
     lead = INTRO_MARKERS.sub("", " ".join((document.get("opening_text") or "").split()))
+    lead = INTRO_COORDINATES.sub("", lead)
     page_id = document.get("page_id")
     if not title or not lead or not isinstance(page_id, int) or page_id <= 0:
         return None

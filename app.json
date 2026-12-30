@@ -2,13 +2,13 @@
   "expo": {
     "name": "Nerd Along",
     "slug": "nerd-along",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "ios": {
       "bundleIdentifier": "app.placecompanion.prototype",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "supportsTablet": true
     },
-    "android": { "package": "app.placecompanion.prototype", "versionCode": 7 },
+    "android": { "package": "app.placecompanion.prototype", "versionCode": 8 },
     "plugins": [
       ["expo-location", {
         "locationWhenInUsePermission": "Nerd Along uses your location to find Wikipedia articles near you.",

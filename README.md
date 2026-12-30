@@ -20,10 +20,10 @@ To assemble an Android prototype APK without a Metro connection, generate the na
 ```sh
 npx expo prebuild --platform android --no-install
 cd android
-./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
-The APK is at `android/app/build/outputs/apk/release/app-release.apk` relative to the project root. The generated release build uses the Android debug key for local installation.
+The APK is at `android/app/build/outputs/apk/release/app-release.apk` relative to the project root. Use `-PreactNativeArchitectures=x86_64` to build for an x86-64 emulator. The generated release build uses the Android debug key for local installation.
 
 ## Build an APK on GitHub
 
@@ -34,7 +34,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Once the **Build Android APK** workflow succeeds, open the matching entry under **Releases**. Download `nerd-along.apk` for ARM64 phones or x86-64 emulators. The release includes the license, and the same files are available in the **nerd-along-apk** Actions artifact. Install the debug-signed build on a connected device with `adb install -r nerd-along.apk`.
+Once the **Build Android APK** workflow succeeds, open the matching entry under **Releases**. Download `nerd-along-arm64-v8a.apk` for ARM64 phones and emulators or `nerd-along-x86_64.apk` for x86-64 emulators. The release includes the license, and each APK is also available as a separate Actions artifact. Install the debug-signed phone build with `adb install -r nerd-along-arm64-v8a.apk`.
 
 ## Nerd along
 

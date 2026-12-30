@@ -63,9 +63,22 @@ export function normalize(value: string) {
   return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+const compassDegrees = String.raw`[0-9]{1,3}(?:[.,][0-9]+)?\s*°(?:\s*[0-9]{1,2}\s*['′](?:\s*[0-9]{1,2}(?:[.,][0-9]+)?\s*["″])?)?\s*`;
+const compassPair = String.raw`${compassDegrees}[NS][\s,;]+${compassDegrees}[EOW]`;
+const decimal = String.raw`[+-]?[0-9]{1,3}\.[0-9]+`;
+const slash = String.raw`[\s\uFEFF]*/[\s\uFEFF]*`;
+// Wikipedia can prepend a German coordinate label or append duplicate English coordinate formats.
+const introCoordinates = new RegExp(
+  String.raw`^(?:[0-9+.,;\s-]*(?:Koordinaten|Coordinates):\s*)?`
+  + String.raw`${compassPair}(?=${slash}|\s|$)`
+  + String.raw`(?:${slash}${compassPair})?(?:${slash}${decimal}\s*;\s*${decimal}(?=\s|$))?\s*`,
+);
+
 export function cleanWikipediaIntro(value: string) {
   // CirrusSearch can prefix article text with markers such as i16i16i18 or i7 i11 i13.
-  return value.trimStart().replace(/^(?:i[0-9]{1,3}\s*)*i[0-9]{1,3}(?:\s+|$)/, '');
+  return value.trimStart()
+    .replace(/^(?:i[0-9]{1,3}\s*)*i[0-9]{1,3}(?:\s+|$)/, '')
+    .replace(introCoordinates, '');
 }
 
 export function excerpt(value: string, limit = 430) {

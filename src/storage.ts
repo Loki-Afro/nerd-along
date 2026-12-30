@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, factKey, Hint, Point, Settings } from './model';
+import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -66,7 +66,10 @@ export function deleteStatePack(pack: StatePack) {
 function decodeHint({ data }: { data: string }): Hint {
   const hint = JSON.parse(data) as Hint;
   hint.article.extract = cleanWikipediaIntro(hint.article.extract);
-  if (!hint.narrated) hint.text = cleanWikipediaIntro(hint.text);
+  if (!hint.narrated) {
+    const text = cleanWikipediaIntro(hint.text);
+    if (text !== hint.text) hint.text = excerpt(hint.article.extract) || text;
+  }
   return hint;
 }
 
