@@ -12,7 +12,7 @@
     "plugins": [
       ["expo-location", {
         "locationWhenInUsePermission": "Nerd Along uses your location to find Wikipedia articles near you.",
-        "locationAlwaysAndWhenInUsePermission": "During an active outing, Nerd Along uses your location with the screen locked to discover nearby places. Pause the outing to stop location updates.",
+        "locationAlwaysAndWhenInUsePermission": "Nerd Along uses your location with the screen locked to find stories nearby. Tap Pause to stop location updates.",
         "isIosBackgroundLocationEnabled": true,
         "isAndroidBackgroundLocationEnabled": true,
         "isAndroidForegroundServiceEnabled": true

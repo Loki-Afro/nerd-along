@@ -170,7 +170,7 @@ export async function discover(point: Point, force = false) {
     }
     const hint: Hint = { id: article.id, article, text, distance, origin, narrated, timestamp: Date.now() };
     if (recordHint(hint, session.id, latest.cooldownMinutes * MINUTE)) {
-      updateStatus(session.id, 'Watching for nearby places.');
+      updateStatus(session.id, 'Looking for stories nearby');
       if (readSession()?.id === session.id) await deliver(hint, latest.alerts);
     }
   } catch {
@@ -203,7 +203,7 @@ export async function locate() {
 
 export async function startOuting(allowBackground: boolean) {
   const foreground = await Location.requestForegroundPermissionsAsync();
-  if (!foreground.granted) throw new Error('Allow location access to start an outing.');
+  if (!foreground.granted) throw new Error('Allow location access so Nerd Along can find stories nearby.');
   const background = allowBackground && (await Location.requestBackgroundPermissionsAsync()).granted;
   if (readSettings().alerts !== 'quiet') await notificationPermission(true).catch(() => false);
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
@@ -220,8 +220,8 @@ export async function startOuting(allowBackground: boolean) {
         deferredUpdatesInterval: 60_000,
         showsBackgroundLocationIndicator: true,
         foregroundService: {
-          notificationTitle: 'Nerd Along is exploring',
-          notificationBody: 'Open Nerd Along to pause your outing.',
+          notificationTitle: 'Nerding along',
+          notificationBody: 'Looking for stories nearby. Open Nerd Along to pause.',
           killServiceOnDestroy: true,
         },
       });
@@ -241,7 +241,7 @@ export async function pauseOuting() {
     Speech.stop().catch(() => undefined),
     Location.hasStartedLocationUpdatesAsync(TASK).then(running => running ? Location.stopLocationUpdatesAsync(TASK) : undefined),
   ]);
-  saveStatus('Outing paused.');
+  saveStatus('Paused');
 }
 
 export async function restoreOuting() {
@@ -249,6 +249,6 @@ export async function restoreOuting() {
   if (session?.background && !await Location.hasStartedLocationUpdatesAsync(TASK)) {
     saveSession(null);
     saveScan(null);
-    saveStatus('Start a new outing to resume location updates.');
+    saveStatus('Tap Resume to look for stories nearby.');
   }
 }

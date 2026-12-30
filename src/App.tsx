@@ -20,7 +20,7 @@ import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
 
 const tabs = [
-  { id: 'outing', label: 'Outing', icon: '⌖' }, { id: 'areas', label: 'Areas', icon: '◇' },
+  { id: 'outing', label: 'Nerd Along', icon: '⌖' }, { id: 'areas', label: 'Areas', icon: '◇' },
   { id: 'downloads', label: 'Downloads', icon: '↓' },
   { id: 'history', label: 'History', icon: '◷' }, { id: 'settings', label: 'Settings', icon: '⚙' },
 ] as const;
@@ -179,7 +179,8 @@ function Companion() {
   }
 
   function begin() {
-    Alert.alert('Start an outing', 'Allow background location to keep discovering with your screen locked. You can pause at any time.',
+    Alert.alert(readOutingMode() === null ? 'Let’s nerd along' : 'Location mode',
+      'Allow background location to keep finding nearby stories with your screen locked. You can pause at any time.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'App open only', onPress: () => { void start(false); } },
@@ -188,7 +189,7 @@ function Companion() {
   }
 
   function start(background: boolean) {
-    return run('Starting outing…', async () => {
+    return run(readOutingMode() === null ? 'Starting…' : 'Resuming…', async () => {
       const allowed = await startOuting(background);
       if (background && !allowed) setProblem('Background permission was unavailable. Discovery will run while the app is open.');
       refresh();
@@ -283,7 +284,7 @@ function Companion() {
       setProblem('Save a provider before enabling AI narration.');
       return;
     }
-    Alert.alert('Enable AI narration?', 'The selected provider receives the article title and excerpt. GPS coordinates and outing history are kept on your device for this request.', [
+    Alert.alert('Enable AI narration?', 'The selected provider receives the article title and excerpt. GPS coordinates and discovery history are kept on your device for this request.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Enable', onPress: () => update({ narration: { ...saved, enabled: true } }) },
     ]);
@@ -305,7 +306,7 @@ function Companion() {
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
         <Text style={styles.wordmark}>Nerd Along</Text>
-        <Text style={styles.label}>{settings.offline ? 'Offline mode' : session ? 'Outing active' : ''}</Text>
+        {settings.offline && <Text style={styles.label}>Offline mode</Text>}
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {progress !== '' && <View style={styles.row}><ActivityIndicator color={color.accent} /><Text style={styles.copy}>{progress}</Text></View>}
@@ -319,11 +320,12 @@ function Companion() {
               <Text style={styles.heroNeedle}>✦</Text>
             </View>
             {session && <Text style={styles.label}>{session.background ? 'Background active' : 'App open only'}</Text>}
-            <Text accessibilityRole="header" style={styles.title}>{session ? 'Outing in progress' : 'Start exploring'}</Text>
-            <Text style={styles.copy}>{session ? status ?? 'Watching for nearby places.' : 'Find stories near you as you walk or ride.'}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{session ? 'Nerding along' : outingMode === null ? 'Ready to go?' : 'Paused'}</Text>
+            <Text style={styles.copy}>{session ? status ?? 'Looking for stories nearby'
+              : outingMode === null ? 'Hear stories about the places you pass.' : 'Resume to keep finding stories nearby.'}</Text>
             <View style={styles.row}>
               {session ? <>
-                <Button label="Pause outing" variant="primary" disabled={Boolean(outingBusy)} onPress={() => {
+                <Button label="Pause" variant="primary" disabled={Boolean(outingBusy)} onPress={() => {
                   void run('Pausing…', pauseOuting, true);
                 }} />
                 <Button label="Check nearby" disabled={disabled || Boolean(outingBusy)} onPress={() => {
@@ -333,7 +335,7 @@ function Companion() {
                   });
                 }} />
               </> : <>
-                <Button label={outingMode === null ? 'Start outing' : 'Resume outing'} variant="primary" disabled={Boolean(outingBusy)}
+                <Button label={outingMode === null ? 'Let’s nerd along' : 'Resume'} variant="primary" disabled={Boolean(outingBusy)}
                   onPress={() => { if (outingMode === null) begin(); else void start(outingMode); }} />
                 {outingMode !== null && <Button label="Location mode" disabled={Boolean(outingBusy)} onPress={begin} />}
               </>}
@@ -389,7 +391,7 @@ function Companion() {
 
         {tab === 'history' && <>
           <Text accessibilityRole="header" style={styles.title}>History</Text>
-          {hints.length === 0 && <Text style={styles.copy}>Hints you discover on an outing will appear here.</Text>}
+          {hints.length === 0 && <Text style={styles.copy}>The stories you discover will appear here.</Text>}
           {hints.map(hint => <HintCard key={hint.id} hint={hint} showDate onOpen={() => setActiveHint(hint)} />)}
         </>}
 

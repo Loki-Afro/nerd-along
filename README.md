@@ -36,14 +36,14 @@ git push origin v0.1.0
 
 Once the **Build Android APK** workflow succeeds, open the matching entry under **Releases**. Download `nerd-along.apk` for ARM64 phones or x86-64 emulators. The release includes the license, and the same files are available in the **nerd-along-apk** Actions artifact. Install the debug-signed build on a connected device with `adb install -r nerd-along.apk`.
 
-## Try an outing
+## Nerd along
 
-1. Open **Outing** and choose **Start outing**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
+1. Open **Nerd Along** and tap **Let’s nerd along**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
 2. Set keywords in **Settings**, with optional area-specific keywords in **Areas**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
 3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. In **Settings**, match the Wikipedia language to the downloaded pack and turn on **Offline mode** to use downloads exclusively. You can still save a small custom area from **Areas**. Opening the full article requires a connection.
-4. Pause the outing to stop location updates. Resume when you want to discover again. **History** shows the 100 most recent hints. Previously shown articles and matching excerpts are remembered across outings.
+4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints. Nerd Along remembers previously shown articles and matching excerpts.
 
-In audio mode, Android attempts to speak while the outing is running. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
+In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
 
 ## Configure optional AI narration
 
