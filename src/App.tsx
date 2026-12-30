@@ -10,23 +10,20 @@ import {
   discover, locate, locationOptions, notificationPermission, pauseOuting, PLAY_ACTION, playHint, readProviderToken,
   removeProviderToken, restoreOuting, saveProviderToken, startOuting,
 } from './discovery';
-import { Area, Hint, parseInterests, Settings, validPoint } from './model';
-import { narrationUrl, nearbyArticles } from './sources';
+import { Hint, parseInterests, Settings } from './model';
+import { narrationUrl } from './sources';
 import {
-  deleteArea, onDiscoveryChange, readAreas, readHint, readHints, readOutingMode, readSession, readSettings, readStatus,
-  saveArea, saveSettings,
+  onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readStatus, saveSettings,
 } from './storage';
 import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
 
 const tabs = [
-  { id: 'outing', label: 'Nerd Along', icon: '⌖' }, { id: 'areas', label: 'Areas', icon: '◇' },
+  { id: 'outing', label: 'Nerd Along', icon: '⌖' },
   { id: 'downloads', label: 'Downloads', icon: '↓' },
   { id: 'history', label: 'History', icon: '◷' }, { id: 'settings', label: 'Settings', icon: '⚙' },
 ] as const;
 type Tab = typeof tabs[number]['id'];
-type AreaDraft = { id?: string; name: string; latitude: string; longitude: string; radius: string; interests: string };
-const emptyArea: AreaDraft = { name: '', latitude: '', longitude: '', radius: '2000', interests: '' };
 const demo: Hint = {
   id: 'demo', text: 'Berlin’s Gleisdreieck park occupies former railway grounds. The name means “railway triangle,” a nod to the tracks and junctions that once shaped this part of the city.',
   article: { id: 'demo', title: 'Park am Gleisdreieck', extract: '', point: { latitude: 52.494, longitude: 13.371 },
@@ -74,7 +71,6 @@ function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
   const [settings, setSettings] = useState(readSettings);
   const statePacks = useStatePackDownloads(settings.language, !settings.offline || tab === 'downloads');
-  const [areas, setAreas] = useState(readAreas);
   const [hints, setHints] = useState(readHints);
   const [session, setSession] = useState(readSession);
   const [status, setStatus] = useState(readStatus);
@@ -82,7 +78,6 @@ function Companion() {
   const [busy, setBusy] = useState('');
   const [outingBusy, setOutingBusy] = useState('');
   const [problem, setProblem] = useState('');
-  const [draft, setDraft] = useState<AreaDraft | null>(null);
   const [keywords, setKeywords] = useState(settings.interests.join(', '));
   const [endpoint, setEndpoint] = useState(settings.narration.endpoint);
   const [model, setModel] = useState(settings.narration.model);
@@ -201,53 +196,6 @@ function Companion() {
     }, true);
   }
 
-  function useLocation() {
-    return run('Getting coordinates…', async () => {
-      if (!(await Location.requestForegroundPermissionsAsync()).granted) throw new Error('Allow location access or enter coordinates.');
-      const point = await locate();
-      setDraft(previous => previous ? { ...previous, latitude: point.latitude.toFixed(5), longitude: point.longitude.toFixed(5) } : null);
-    });
-  }
-
-  function editArea(area: Area) {
-    setDraft({ id: area.id, name: area.name, latitude: String(area.center.latitude), longitude: String(area.center.longitude),
-      radius: String(area.radius), interests: area.interests.join(', ') });
-  }
-
-  function persistArea(download: boolean) {
-    if (!draft) return;
-    const form = draft;
-    return run(download ? 'Downloading articles…' : 'Saving area…', async () => {
-      if (!form.name.trim()) throw new Error('Enter a name for the area.');
-      const center = { latitude: Number(form.latitude), longitude: Number(form.longitude) };
-      if (!form.latitude.trim() || !form.longitude.trim() || !validPoint(center)) throw new Error('Enter valid coordinates or use your location.');
-      const radius = Number(form.radius);
-      const old = areas.find(item => item.id === form.id);
-      const sameArea = old?.center.latitude === center.latitude && old.center.longitude === center.longitude && old.radius === radius;
-      const area: Area = {
-        id: old?.id ?? String(Date.now()), name: form.name.trim(), center, radius, interests: parseInterests(form.interests),
-        articles: sameArea ? old.articles : [], downloadedAt: sameArea ? old.downloadedAt : undefined,
-        downloadedLanguage: sameArea ? old.downloadedLanguage : undefined,
-      };
-      if (download) {
-        const language = readSettings().language;
-        area.articles = await nearbyArticles(center, radius, language, 50);
-        area.downloadedAt = Date.now();
-        area.downloadedLanguage = language;
-      }
-      saveArea(area);
-      setAreas(readAreas());
-      setDraft(null);
-    });
-  }
-
-  function removeArea(area: Area) {
-    Alert.alert('Remove area?', `The download and interest profile for ${area.name} will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => { deleteArea(area.id); setAreas(readAreas()); } },
-    ]);
-  }
-
   function saveProvider() {
     return run('Saving provider…', async () => {
       if (endpoint.trim() || model.trim() || token.trim()) {
@@ -350,43 +298,6 @@ function Companion() {
           {settings.offline && <Button label="Manage downloads" onPress={() => selectTab('downloads')} />}
         </>}
 
-        {tab === 'areas' && <>
-          <Text accessibilityRole="header" style={styles.title}>Areas</Text>
-          <Text style={styles.copy}>Set local interests and save Wikipedia excerpts for discovery without a connection.</Text>
-          {draft ? <Panel>
-            <Text style={styles.subtitle}>{draft.id ? 'Edit area' : 'New area'}</Text>
-            <Field label="Area name" placeholder="e.g. Kreuzberg" value={draft.name} maxLength={70}
-              onChangeText={name => setDraft({ ...draft, name })} />
-            <View style={styles.row}><Button label="Use my location" disabled={disabled} onPress={() => { void useLocation(); }} /></View>
-            <Field label="Latitude" value={draft.latitude} onChangeText={latitude => setDraft({ ...draft, latitude })}
-              keyboardType="numbers-and-punctuation" placeholder="52.494" />
-            <Field label="Longitude" value={draft.longitude} onChangeText={longitude => setDraft({ ...draft, longitude })}
-              keyboardType="numbers-and-punctuation" placeholder="13.371" />
-            <Text style={styles.label}>Radius</Text>
-            <Segment options={[{ id: '2000', label: '2 km' }, { id: '5000', label: '5 km' }, { id: '10000', label: '10 km' }]}
-              value={draft.radius} onChange={radius => setDraft({ ...draft, radius })} />
-            <Field label="Local interests" value={draft.interests} onChangeText={interests => setDraft({ ...draft, interests })}
-              placeholder="railways, architecture" maxLength={400} />
-            <View style={styles.row}>
-              <Button label="Save & download" variant="primary" disabled={disabled} onPress={() => { void persistArea(true); }} />
-              <Button label="Save area" disabled={disabled} onPress={() => { void persistArea(false); }} />
-              <Button label="Cancel" variant="plain" disabled={disabled} onPress={() => setDraft(null)} />
-            </View>
-          </Panel> : <View style={styles.row}><Button label="Add area" variant="primary" disabled={disabled} onPress={() => setDraft(emptyArea)} /></View>}
-          {areas.length === 0 && !draft && <Text style={styles.small}>No saved areas yet.</Text>}
-          {areas.map(area => <Panel key={area.id}>
-            <Text style={styles.subtitle}>{area.name}</Text>
-            <Text style={styles.copy}>{area.radius / 1000} km radius · {area.downloadedAt
-              ? `${area.articles.length} downloaded articles (${area.downloadedLanguage?.toUpperCase() ?? 'EN'})`
-              : 'No download'}</Text>
-            <Text style={styles.small}>{area.interests.length ? area.interests.join(', ') : 'Uses your general interests'}</Text>
-            <View style={styles.row}>
-              <Button label="Edit / download" disabled={disabled} onPress={() => editArea(area)} />
-              <Button label="Remove" variant="plain" disabled={disabled} onPress={() => removeArea(area)} />
-            </View>
-          </Panel>)}
-        </>}
-
         {tab === 'downloads' && <StatePackBrowser data={statePacks} discoveryLanguage={settings.language} />}
 
         {tab === 'history' && <>
@@ -406,7 +317,6 @@ function Companion() {
             </View>
             <Toggle title="Only my interests" text="When off, an occasional hint can fall outside your interests."
               value={settings.strict} onChange={strict => update({ strict })} />
-            <Text style={styles.small}>Local interests take priority inside their area.</Text>
           </Panel>
           <Panel>
             <Text style={styles.subtitle}>Delivery</Text>

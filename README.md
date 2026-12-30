@@ -39,8 +39,8 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 ## Nerd along
 
 1. Open **Nerd Along** and tap **Let’s nerd along**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
-2. Set keywords in **Settings**, with optional area-specific keywords in **Areas**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
-3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. In **Settings**, match the Wikipedia language to the downloaded pack and turn on **Offline mode** to use downloads exclusively. You can still save a small custom area from **Areas**. Opening the full article requires a connection.
+2. Set optional keywords in **Settings**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
+3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. In **Settings → Delivery → Wikipedia language**, choose the language you want Nerd Along to use for hints. Match it to the downloaded pack and turn on **Offline mode** to use downloads exclusively. Opening the full article requires a connection.
 4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints. Nerd Along remembers previously shown articles and matching excerpts.
 
 In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
@@ -60,8 +60,8 @@ State boundaries are generalized Natural Earth data from [PiSpace Maps](https://
 ## Prototype acceptance criteria
 
 - Start a walk and discover a nearby Wikipedia article. Open its original source from the hint or from history.
-- Enter interests as keywords and set interests for a specific area. Switch between strict matching and occasional discoveries outside those interests.
-- Download article excerpts and geographic data for an area. Disconnect and discover a nearby article from the download without an AI model.
+- Enter interests as keywords. Switch between strict matching and occasional discoveries outside those interests.
+- Download article excerpts and coordinates for a state. Disconnect and discover a nearby article from the download without an AI model.
 - Pause and resume discovery. Check that hints are spaced out and that previously shown places or facts are suppressed.
 - Select how hints are delivered. Check background discovery, notifications, and audio on a device with the required permissions, subject to the agreed prototype scope.
 

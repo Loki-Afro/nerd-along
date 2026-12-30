@@ -8,7 +8,7 @@ import { Article, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Poi
 import { nearbyArticles, narrate } from './sources';
 import { nearbyPackArticles } from './statePacks';
 import {
-  readAreas, readMemory, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
+  readMemory, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
   saveOutingMode, saveSession, saveStatus,
 } from './storage';
 
@@ -109,20 +109,10 @@ export async function discover(point: Point, force = false) {
     }
     saveScan({ at: now, point });
 
-    const areas = readAreas();
     const candidates = new Map<string, { article: Article; origin: Hint['origin'] }>();
     for (const article of nearbyPackArticles(point, settings.language)) {
       candidates.set(article.id, { article, origin: 'offline' });
     }
-    for (const area of areas) {
-      if (distanceBetween(point, area.center) > area.radius) continue;
-      for (const article of area.articles) {
-        if (article.language === settings.language && distanceBetween(point, article.point) <= DISCOVERY_RADIUS) {
-          candidates.set(article.id, { article, origin: 'offline' });
-        }
-      }
-    }
-
     let liveUnavailable = false;
     if (!settings.offline) {
       try {
@@ -141,7 +131,7 @@ export async function discover(point: Point, force = false) {
     const facts = [...new Set([...candidates.values()].map(({ article }) => factKey(article)))];
     const seenIds = new Set(readSeen(ids).map(item => item.article_id));
     const seenFacts = new Set(readSeenFacts(facts));
-    const selection = selectArticle([...candidates.values()], point, current, areas, seenIds, seenFacts, (memory.total + 1) % 4 === 0);
+    const selection = selectArticle([...candidates.values()], point, current, seenIds, seenFacts, (memory.total + 1) % 4 === 0);
     if (!selection) {
       updateStatus(session.id, liveUnavailable
         ? 'Wikipedia is unavailable. No new matching hint in your downloads.'

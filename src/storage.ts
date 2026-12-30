@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Area, DEFAULT_SETTINGS, factKey, Hint, Point, Settings } from './model';
+import { DEFAULT_SETTINGS, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -14,7 +14,6 @@ function db() {
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS areas (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS hints (
       id TEXT PRIMARY KEY,
       article_id TEXT NOT NULL UNIQUE,
@@ -63,18 +62,6 @@ export function saveStatePack(pack: StatePack) {
 export function deleteStatePack(pack: StatePack) {
   writeState('statePacks', readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language));
 }
-
-export function readAreas() {
-  return db().getAllSync<{ data: string }>('SELECT data FROM areas ORDER BY rowid DESC')
-    .map(row => JSON.parse(row.data) as Area);
-}
-
-export function saveArea(area: Area) {
-  db().runSync('INSERT INTO areas VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
-    area.id, JSON.stringify(area));
-}
-
-export function deleteArea(id: string) { db().runSync('DELETE FROM areas WHERE id = ?', id); }
 
 export function readHints() {
   return db().getAllSync<{ data: string }>('SELECT data FROM hints ORDER BY created DESC LIMIT 100')

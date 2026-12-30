@@ -9,17 +9,6 @@ export type Article = {
   language: 'en' | 'de';
 };
 
-export type Area = {
-  id: string;
-  name: string;
-  center: Point;
-  radius: number;
-  interests: string[];
-  articles: Article[];
-  downloadedAt?: number;
-  downloadedLanguage?: Article['language'];
-};
-
 export type Settings = {
   interests: string[];
   strict: boolean;
@@ -90,11 +79,9 @@ export function factKey(article: Article) {
 
 export function selectArticle(
   candidates: { article: Article; origin: Hint['origin'] }[], point: Point, settings: Settings,
-  areas: Area[], seenIds: Set<string>, seenFacts: Set<string>, explore: boolean,
+  seenIds: Set<string>, seenFacts: Set<string>, explore: boolean,
 ) {
-  const area = areas.filter(item => item.interests.length && distanceBetween(item.center, point) <= item.radius)
-    .sort((a, b) => a.radius - b.radius || distanceBetween(a.center, point) - distanceBetween(b.center, point))[0];
-  const interests = (area?.interests ?? settings.interests).map(normalize).filter(Boolean);
+  const interests = settings.interests.map(normalize).filter(Boolean);
   const ranked = candidates.flatMap(candidate => {
     const { article } = candidate;
     if (article.language !== settings.language || seenIds.has(article.id) || seenFacts.has(factKey(article))) return [];

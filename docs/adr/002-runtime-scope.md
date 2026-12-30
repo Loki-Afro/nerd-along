@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+[ADR 004](004-wikipedia-state-packs.md) updates the original prototype’s offline download and interest scope.
+
 ## Context
 
 The concept requires location-based Wikipedia discovery, background use, and offline discovery in areas downloaded in advance. The first prototype's runtime scope determines what can be demonstrated and which device permissions are needed.

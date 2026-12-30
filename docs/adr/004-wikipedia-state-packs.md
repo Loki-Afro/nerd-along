@@ -8,6 +8,8 @@ Offer all 16 German states in Downloads, with separately selectable German and E
 
 Build indexed SQLite packs from Wikimedia CirrusSearch snapshots and publish versioned files to a dedicated GitHub release. The release asset size is shown before download. Offline discovery queries the nearby rows in installed packs and retains existing history and interest filters.
 
+Manage offline content in Downloads. The app applies the keywords in Settings throughout discovery.
+
 ## Consequences
 
 - Updates can be downloaded independently of the app. A failed transfer preserves an older installed version.
