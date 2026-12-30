@@ -28,8 +28,8 @@ INTRO_COORDINATES = re.compile(
 )
 NOTICE = (
     "Wikipedia contributors. Text is available under CC BY-SA 4.0 "
-    "(https://creativecommons.org/licenses/by-sa/4.0/). Plain-text introductions "
-    "may be reformatted or shortened. Each article's title, edition and page ID identify "
+    "(https://creativecommons.org/licenses/by-sa/4.0/). The packs contain Wikimedia's "
+    "plain-text article content and a shortened introduction. Each article's title, edition and page ID identify "
     "its original source at https://{language}.wikipedia.org/?curid={page_id}. "
     "State boundaries are generalized Natural Earth data from PiSpace Maps (public domain)."
 )
@@ -74,14 +74,15 @@ def article_row(document, states):
     if not state:
         return None
     title = document.get("title", "").strip()
-    lead = INTRO_MARKERS.sub("", " ".join((document.get("opening_text") or "").split()))
-    lead = INTRO_COORDINATES.sub("", lead)
+    body = INTRO_COORDINATES.sub("", INTRO_MARKERS.sub("", (document.get("text") or "").strip()))
+    lead = INTRO_COORDINATES.sub("", INTRO_MARKERS.sub("", " ".join((document.get("opening_text") or "").split())))
     page_id = document.get("page_id")
-    if not title or not lead or not isinstance(page_id, int) or page_id <= 0:
+    if not title or not body or not isinstance(page_id, int) or page_id <= 0:
         return None
+    lead = lead or " ".join(body[:1801].split())
     if len(lead) > 1800:
         lead = lead[:1800].rsplit(" ", 1)[0] + "…"
-    return state, page_id, title, lead, lat, lon
+    return state, page_id, title, lead, lat, lon, body
 
 
 def extract_shard(url, destination, states):
@@ -125,7 +126,7 @@ def merge(args, states):
         databases = {}
         for state in states:
             code = state["code"]
-            file = args.output / f"{code}-{args.language}-{args.snapshot}.sqlite"
+            file = args.output / f"{code}-{args.language}-{args.snapshot}-full.sqlite"
             if file.exists():
                 raise SystemExit(f"Use an empty output folder. {file.name} already exists.")
             connection = sqlite3.connect(file)
@@ -134,8 +135,9 @@ def merge(args, states):
                 CREATE TABLE pack_info (state TEXT, language TEXT, version TEXT, format INTEGER, attribution TEXT, source TEXT);
                 CREATE TABLE articles (page_id INTEGER PRIMARY KEY, title TEXT NOT NULL, lead TEXT NOT NULL,
                                        lat REAL NOT NULL, lon REAL NOT NULL);
+                CREATE TABLE article_text (page_id INTEGER PRIMARY KEY, body TEXT NOT NULL);
             """)
-            connection.execute("INSERT INTO pack_info VALUES (?, ?, ?, 1, ?, ?)",
+            connection.execute("INSERT INTO pack_info VALUES (?, ?, ?, 2, ?, ?)",
                                (code, args.language, args.snapshot, NOTICE, f"{DUMPS}/{args.snapshot}/"))
             databases[code] = connection
         rows = sorted(args.input.rglob(f"{args.language}wiki_content-{args.snapshot}-*.rows.gz"))
@@ -144,16 +146,20 @@ def merge(args, states):
         for file in rows:
             with gzip.open(file, "rt", encoding="utf-8") as source:
                 for line in source:
-                    state, *values = json.loads(line)
-                    databases[state].execute("INSERT OR REPLACE INTO articles VALUES (?, ?, ?, ?, ?)", values)
+                    state, page_id, title, lead, lat, lon, body = json.loads(line)
+                    connection = databases[state]
+                    connection.execute("INSERT OR REPLACE INTO articles VALUES (?, ?, ?, ?, ?)", (page_id, title, lead, lat, lon))
+                    connection.execute("INSERT OR REPLACE INTO article_text VALUES (?, ?)", (page_id, body))
         for state, connection in databases.items():
             count, = connection.execute("SELECT COUNT(*) FROM articles").fetchone()
-            if not count:
-                raise SystemExit(f"{state} {args.language} has no articles. Refusing to publish an incomplete set.")
+            if not count or count != connection.execute("SELECT COUNT(*) FROM article_text").fetchone()[0]:
+                raise SystemExit(f"{state} {args.language} has incomplete article data.")
             connection.execute("CREATE INDEX nearby ON articles(lat, lon)")
             connection.commit()
+            if connection.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise SystemExit(f"{state} {args.language} failed SQLite integrity checks.")
             print(f"{state} {args.language}: {count} articles")
-    (args.output / "ATTRIBUTION.txt").write_text(NOTICE + "\n", encoding="utf-8")
+    (args.output / "ATTRIBUTION-full.txt").write_text(NOTICE + "\n", encoding="utf-8")
 
 
 def main():
