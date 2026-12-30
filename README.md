@@ -47,7 +47,7 @@ In audio mode, Android attempts to speak while you’re nerding along. Backgroun
 
 ## Map downloaded articles
 
-**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. Pins cluster as you zoom out and remain visible down to zoom 11, four levels wider than the default. Distinct markers identify new articles and articles in your history.
+**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with clusters as you zoom out. Distinct markers identify new articles and articles in your history.
 
 The OpenStreetMap basemap is served online by OpenFreeMap. Downloaded pins remain visible on a plain background if the basemap fails to load. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
 
@@ -68,7 +68,7 @@ Packs store the plain-text article body in a separate SQLite table from introduc
 - Start a walk and discover a nearby Wikipedia article. Open its original source from the hint or from history.
 - Enable optional AI narration and add interests. Verify that the provider uses downloaded article passages to choose facts.
 - Download a state pack. Disconnect, discover a nearby article, and read its full text offline.
-- Pan the map and zoom out four levels. Verify that downloaded pins appear across the viewport and that articles in History remain seen after reopening the app.
+- Pan the map and zoom out to the whole country. Verify that downloaded pins appear across the viewport and that articles in History remain seen after reopening the app.
 - Pause and resume discovery. Check that hints are spaced out and that previously shown places or facts are suppressed.
 - Select how hints are delivered. Check background discovery, notifications, and audio on a device with the required permissions, subject to the agreed prototype scope.
 

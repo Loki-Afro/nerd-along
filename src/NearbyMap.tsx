@@ -17,7 +17,6 @@ const offlineStyle: MapProps['mapStyle'] = {
 };
 const initialCamera: InitialViewState = { center: [10.45, 51.16], zoom: 5.2 };
 const locationZoom = 15;
-const minimumPinsZoom = 11;
 // Explicit native props avoid unset numeric values hiding overlays or inserting them under the basemap.
 // MapLibre clamps this index to the end of the current style's layer stack.
 const overlayLayerIndex = 1_000_000;
@@ -48,7 +47,6 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
   const [pinMessage, setPinMessage] = useState('');
   const seen = useMemo(() => readSeenArticleIds(language), [language, historyKey]);
   const hasDownloads = installed.some(pack => pack.language === language);
-  const showPins = Boolean(view && view.zoom >= minimumPinsZoom);
 
   useEffect(() => {
     let mounted = true;
@@ -95,7 +93,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
   }, [permission?.granted]);
 
   useEffect(() => {
-    if (!view || view.zoom < minimumPinsZoom || !hasDownloads) {
+    if (!view || !hasDownloads) {
       setPins([]);
       setLoadingArticles(false);
       setArticlesUnavailable(false);
@@ -122,13 +120,13 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
 
   const features = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({
     type: 'FeatureCollection',
-    features: (showPins ? pins : []).map(pin => ({
+    features: pins.map(pin => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: coordinates(pin.point) },
       properties: { id: pin.id, seen: seen.has(pin.id) },
     })),
-  }), [pins, seen, showPins]);
-  const selected = showPins ? pins.find(pin => pin.id === selectedId) : undefined;
+  }), [pins, seen]);
+  const selected = pins.find(pin => pin.id === selectedId);
 
   function selectPin(id: string) {
     openingPin.current = null;
@@ -258,10 +256,9 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
         <Text accessibilityLiveRegion="polite" style={styles.small}>
           {!hasDownloads ? 'Download Wikipedia to see article pins.'
             : articlesUnavailable ? 'Could not load downloaded pins.'
-              : !showPins ? 'Zoom in to see downloaded Wikipedia pins.'
-                : loadingArticles ? 'Loading Wikipedia pins…'
-                  : pins.length === 0 ? 'No downloaded Wikipedia pins here.'
-                    : `${pins.length} ${pins.length === 1 ? 'article' : 'articles'} in view`}
+              : loadingArticles ? 'Loading Wikipedia pins…'
+                : pins.length === 0 ? 'No downloaded Wikipedia pins here.'
+                  : `${pins.length} ${pins.length === 1 ? 'article' : 'articles'} in view`}
         </Text>
         {locationError !== '' && <Text style={styles.small}>{locationError}</Text>}
         {permission?.granted && !point && !locationError && <Text style={styles.small}>Finding your location…</Text>}

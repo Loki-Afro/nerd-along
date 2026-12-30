@@ -7,7 +7,7 @@ This decision updates the Wikipedia lookup, narration input, download format, an
 ## Decision
 
 - Discovery selects the closest eligible article within 750 m from installed Wikipedia state packs. Keep the existing cooldown, history, and duplicate handling.
-- Center the map on the device when the Map tab opens and location is available. Query installed packs by the viewport through zoom 11 and cluster pins at wider views. Derive seen status from persisted discovery history. Map browsing can work with location permission off.
+- Center the map on the device when the Map tab opens and location is available. Query installed packs by the viewport at every zoom level and cluster pins at wider views. Derive seen status from persisted discovery history. Map browsing can work with location permission off.
 - Publish a second SQLite pack format with Wikimedia plain-text article bodies and existing introductions, page IDs, and coordinates. Store bodies separately so map and discovery queries can load their small rows independently. Keep introduction-only packs compatible and offer full-text updates in Downloads.
 - Collect interests only in optional AI narration settings. Pass the selected article and interests to the configured endpoint after consent. Use a bounded set of passages across long articles and favor passages mentioning the interests. Fall back to the stored introduction when AI or full text is unavailable.
 
