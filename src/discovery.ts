@@ -2,9 +2,9 @@ import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
-import * as Speech from 'expo-speech';
 import * as TaskManager from 'expo-task-manager';
 import { Article, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Point, selectArticle, validPoint } from './model';
+import { playHint, stopHint } from './playback';
 import { nearbyArticles, narrate } from './sources';
 import { nearbyPackArticles } from './statePacks';
 import {
@@ -33,13 +33,6 @@ export function saveProviderToken(endpoint: string, token: string) {
 }
 
 export function removeProviderToken() { return SecureStore.deleteItemAsync(TOKEN_KEY); }
-
-export async function playHint(hint: Hint, onError?: (error: Error) => void) {
-  await Speech.stop();
-  Speech.speak(hint.text, {
-    language: hint.article.language === 'de' ? 'de-DE' : 'en-US', rate: 0.94, useApplicationAudioSession: false, onError,
-  });
-}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -80,10 +73,8 @@ async function deliver(hint: Hint, alerts: ReturnType<typeof readSettings>['aler
   if (alerts === 'quiet') return;
   const foreground = AppState.currentState === 'active';
   if (alerts === 'audio' && (foreground || Platform.OS === 'android')) {
-    try {
-      await playHint(hint, foreground ? () => { void notifyHint(hint, true).catch(() => undefined); } : undefined);
-      if (foreground) return;
-    } catch { /* Fall back to the notification. */ }
+    await playHint(hint, foreground ? () => { void notifyHint(hint, true).catch(() => undefined); } : undefined);
+    if (foreground) return;
   }
   await notifyHint(hint, alerts === 'audio');
 }
@@ -228,7 +219,7 @@ export async function pauseOuting() {
   saveSession(null);
   saveScan(null);
   await Promise.all([
-    Speech.stop().catch(() => undefined),
+    stopHint().catch(() => undefined),
     Location.hasStartedLocationUpdatesAsync(TASK).then(running => running ? Location.stopLocationUpdatesAsync(TASK) : undefined),
   ]);
   saveStatus('Paused');

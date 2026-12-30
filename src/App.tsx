@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator, Alert, AppState, Linking, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import * as Speech from 'expo-speech';
 import {
-  discover, locate, locationOptions, notificationPermission, pauseOuting, PLAY_ACTION, playHint, readProviderToken,
+  discover, locate, locationOptions, notificationPermission, pauseOuting, PLAY_ACTION, readProviderToken,
   removeProviderToken, restoreOuting, saveProviderToken, startOuting,
 } from './discovery';
 import { Hint, parseInterests, Settings } from './model';
+import { getPlayback, playHint, stopHint, subscribeToPlayback } from './playback';
 import { narrationUrl } from './sources';
 import {
   onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readStatus, saveSettings,
@@ -62,12 +62,30 @@ function HintCard({ hint, onOpen, showDate = false }: { hint: Hint; onOpen: () =
     {showDate && <Text style={styles.small}>{new Date(hint.timestamp).toLocaleString()}</Text>}
     <View style={styles.row}>
       <Button label="Read hint" onPress={onOpen} />
-      <Button label="Play" variant="plain" onPress={() => { void playHint(hint, reportPlaybackError).catch(reportPlaybackError); }} />
+      <HintAudioButton hint={hint} />
     </View>
   </Panel>;
 }
 
 function reportPlaybackError(error: unknown) { Alert.alert('Could not play the hint', errorText(error)); }
+
+function HintAudioButton({ hint, detail = false }: { hint: Hint; detail?: boolean }) {
+  const playback = useSyncExternalStore(subscribeToPlayback, getPlayback);
+  const active = playback?.hintId === hint.id;
+  return <>
+    <Button label={active ? 'Stop audio' : detail ? 'Play hint' : 'Play'} variant={detail ? 'primary' : 'plain'}
+      onPress={() => {
+        if (getPlayback()?.hintId === hint.id) {
+          void stopHint().catch(error => Alert.alert('Could not stop audio', errorText(error)));
+        } else {
+          void playHint(hint, reportPlaybackError);
+        }
+      }} />
+    {active && <Text accessibilityLiveRegion="polite" style={styles.small}>
+      {playback.phase === 'starting' ? 'Preparing audio…' : 'Playing'}
+    </Text>}
+  </>;
+}
 
 function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
@@ -108,7 +126,7 @@ function Companion() {
       if (!hint) return;
       setTab('history');
       setActiveHint(hint);
-      if (response.actionIdentifier === PLAY_ACTION) void playHint(hint, reportPlaybackError).catch(reportPlaybackError);
+      if (response.actionIdentifier === PLAY_ACTION) void playHint(hint, reportPlaybackError);
       void Notifications.clearLastNotificationResponseAsync();
     };
     const notifications = Notifications.addNotificationResponseReceivedListener(openFromNotification);
@@ -382,10 +400,7 @@ function Companion() {
             <Text accessibilityRole="header" style={styles.title}>{activeHint.article.title}</Text>
             <Text style={styles.fact}>{activeHint.text}</Text>
             <View style={styles.row}>
-              <Button label="Play hint" variant="primary" onPress={() => {
-                void playHint(activeHint, reportPlaybackError).catch(reportPlaybackError);
-              }} />
-              <Button label="Stop audio" onPress={() => { void Speech.stop().catch(reportPlaybackError); }} />
+              <HintAudioButton hint={activeHint} detail />
             </View>
             <Panel>
               <Text style={styles.subtitle}>Source</Text>
