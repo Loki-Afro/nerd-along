@@ -18,6 +18,9 @@ const offlineStyle: MapProps['mapStyle'] = {
 const initialCamera: InitialViewState = { center: [10.45, 51.16], zoom: 5.2 };
 const locationZoom = 15;
 const minimumPinsZoom = 11;
+// Explicit native props avoid unset numeric values hiding overlays or inserting them under the basemap.
+// MapLibre clamps this index to the end of the current style's layer stack.
+const overlayLayerIndex = 1_000_000;
 const colors = { unseen: '#dbef92', seen: '#263e35', contrast: '#193322', location: '#3a88fb' };
 
 type Permission = { granted: boolean; canAskAgain: boolean };
@@ -210,13 +213,16 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
             selectPin(feature.properties.id);
           }
         }}>
-        <Layer id="wiki-clusters" type="circle" filter={['has', 'point_count']} paint={{
+        <Layer id="wiki-clusters" type="circle" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24}
+          filter={['has', 'point_count']} paint={{
           'circle-radius': 14, 'circle-color': colors.contrast, 'circle-stroke-width': 2, 'circle-stroke-color': colors.unseen,
         }} />
-        {!tilesUnavailable && <Layer id="wiki-cluster-counts" type="symbol" filter={['has', 'point_count']} layout={{
+        {!tilesUnavailable && <Layer id="wiki-cluster-counts" type="symbol" afterId="wiki-clusters" minzoom={0} maxzoom={24}
+          filter={['has', 'point_count']} layout={{
           'text-field': ['to-string', ['get', 'point_count']], 'text-size': 11,
         }} paint={{ 'text-color': color.text }} />}
-        <Layer id="wiki-pins" type="circle" filter={['!', ['has', 'point_count']]} paint={{
+        <Layer id="wiki-pins" type="circle" afterId="wiki-clusters" minzoom={0} maxzoom={24}
+          filter={['!', ['has', 'point_count']]} paint={{
           'circle-radius': ['case', ['==', ['get', 'seen'], true], 5, 8],
           'circle-color': ['case', ['==', ['get', 'seen'], true], colors.seen, colors.unseen],
           'circle-stroke-color': ['case', ['==', ['get', 'seen'], true], '#ffffff', colors.contrast],
@@ -226,7 +232,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
       {point && <GeoJSONSource id="current-location" data={{
         type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates(point) },
       }}>
-        <Layer id="location-dot" type="circle" paint={{
+        <Layer id="location-dot" type="circle" afterId="wiki-pins" minzoom={0} maxzoom={24} paint={{
           'circle-radius': 5, 'circle-color': colors.location, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
         }} />
       </GeoJSONSource>}
