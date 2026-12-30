@@ -18,6 +18,7 @@ import {
 import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
 import { NearbyMap } from './NearbyMap';
+import { OfflineArticle } from './OfflineArticle';
 
 const tabs = [
   { id: 'outing', label: 'Nerd Along', icon: '⌖' },
@@ -39,7 +40,8 @@ function errorText(error: unknown) {
 
 function describeHint(hint: Hint) {
   const origin = hint.origin === 'demo' ? 'Sample hint' : hint.origin === 'offline' ? 'Downloaded' : 'Wikipedia';
-  return `${origin} · ${Math.round(hint.distance)} m away${hint.narrated ? ' · AI narration' : ''}`;
+  const distance = hint.distance === null ? '' : ` · ${Math.round(hint.distance)} m away`;
+  return `${origin}${distance}${hint.narrated ? ' · AI narration' : ''}`;
 }
 
 function Toggle({ title, text, value, onChange }:
@@ -90,15 +92,16 @@ function HintAudioButton({ hint, detail = false }: { hint: Hint; detail?: boolea
 function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
   const [settings, setSettings] = useState(readSettings);
-  const statePacks = useStatePackDownloads(settings.language, !settings.offline || tab === 'downloads');
+  const statePacks = useStatePackDownloads(settings.language);
   const [hints, setHints] = useState(readHints);
   const [session, setSession] = useState(readSession);
   const [status, setStatus] = useState(readStatus);
   const [activeHint, setActiveHint] = useState<Hint | null>(null);
+  const [readingArticle, setReadingArticle] = useState(false);
   const [busy, setBusy] = useState('');
   const [outingBusy, setOutingBusy] = useState('');
   const [problem, setProblem] = useState('');
-  const [keywords, setKeywords] = useState(settings.interests.join(', '));
+  const [keywords, setKeywords] = useState(settings.narration.interests.join(', '));
   const [endpoint, setEndpoint] = useState(settings.narration.endpoint);
   const [model, setModel] = useState(settings.narration.model);
   const [token, setToken] = useState('');
@@ -125,6 +128,7 @@ function Companion() {
       const hint = typeof hintId === 'string' ? readHint(hintId) : null;
       if (!hint) return;
       setTab('history');
+      setReadingArticle(false);
       setActiveHint(hint);
       if (response.actionIdentifier === PLAY_ACTION) void playHint(hint, reportPlaybackError);
       void Notifications.clearLastNotificationResponseAsync();
@@ -229,13 +233,15 @@ function Companion() {
           await removeProviderToken();
           setHasToken(false);
         }
-        update({ narration: { ...readSettings().narration, endpoint: url, model: model.trim() } });
+        const narration = readSettings().narration;
+        const permission = previousEndpoint === url ? {} : { enabled: false, articleTextConsent: false };
+        update({ narration: { ...narration, ...permission, endpoint: url, model: model.trim() } });
         setEndpoint(url);
         setToken('');
         setProviderMessage('Provider saved.');
       } else {
         await removeProviderToken();
-        update({ narration: { enabled: false, endpoint: '', model: '' } });
+        update({ narration: { ...readSettings().narration, enabled: false, endpoint: '', model: '' } });
         setHasToken(false);
         setProviderMessage('Provider cleared.');
       }
@@ -252,9 +258,9 @@ function Companion() {
       setProblem('Save a provider before enabling AI narration.');
       return;
     }
-    Alert.alert('Enable AI narration?', 'The selected provider receives the article title and excerpt. GPS coordinates and discovery history are kept on your device for this request.', [
+    Alert.alert('Enable AI narration?', 'Your provider receives the downloaded article title and text, plus your interests. Your phone’s location and discovery history stay on your device.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Enable', onPress: () => update({ narration: { ...saved, enabled: true } }) },
+      { text: 'Enable', onPress: () => update({ narration: { ...saved, enabled: true, articleTextConsent: true } }) },
     ]);
   }
 
@@ -262,6 +268,11 @@ function Companion() {
     setProblem('');
     setTab(next);
     refresh();
+  }
+
+  function closeHint() {
+    setActiveHint(null);
+    setReadingArticle(false);
   }
 
   const latest = hints[0];
@@ -274,10 +285,10 @@ function Companion() {
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
         <Text style={styles.wordmark}>Nerd Along</Text>
-        {settings.offline && <Text style={styles.label}>Offline mode</Text>}
       </View>
-      {tab === 'map' ? <NearbyMap language={settings.language} offline={settings.offline}
-        historyKey={latest?.id} openHint={setActiveHint} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      {tab === 'map' ? <NearbyMap language={settings.language} installed={statePacks.installed}
+        historyKey={latest?.id} openHint={setActiveHint} openDownloads={() => selectTab('downloads')} />
+        : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {progress !== '' && <View style={styles.row}><ActivityIndicator color={color.accent} /><Text style={styles.copy}>{progress}</Text></View>}
         {problem !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem}</Text>}
 
@@ -316,7 +327,6 @@ function Companion() {
               <Text style={styles.copy}>New hints will appear here and stay in your history.</Text>
               <View style={styles.row}><Button label="Try a sample hint" onPress={() => setActiveHint(demo)} /></View>
             </Panel>}
-          {settings.offline && <Button label="Manage downloads" onPress={() => selectTab('downloads')} />}
         </>}
 
         {tab === 'downloads' && <StatePackBrowser data={statePacks} discoveryLanguage={settings.language} />}
@@ -329,16 +339,6 @@ function Companion() {
 
         {tab === 'settings' && <>
           <Text accessibilityRole="header" style={styles.title}>Settings</Text>
-          <Panel>
-            <Text style={styles.subtitle}>Interests</Text>
-            <Field label="Keywords, separated by commas" value={keywords} onChangeText={setKeywords}
-              placeholder="geology, railways" maxLength={400} />
-            <View style={styles.row}>
-              <Button label="Save interests" onPress={() => { const interests = parseInterests(keywords); update({ interests }); setKeywords(interests.join(', ')); }} />
-            </View>
-            <Toggle title="Only my interests" text="When off, an occasional hint can fall outside your interests."
-              value={settings.strict} onChange={strict => update({ strict })} />
-          </Panel>
           <Panel>
             <Text style={styles.subtitle}>Delivery</Text>
             <Segment options={[{ id: 'text', label: 'Text alerts' }, { id: 'audio', label: 'Audio' }, { id: 'quiet', label: 'History only' }]}
@@ -355,13 +355,20 @@ function Companion() {
             <Text style={styles.label}>Wikipedia language</Text>
             <Segment options={[{ id: 'en', label: 'English' }, { id: 'de', label: 'German' }]}
               value={settings.language} onChange={language => update({ language })} />
-            <Toggle title="Offline mode" text="Use downloads only. Live discovery sends your search location to Wikipedia."
-              value={settings.offline} onChange={offline => update({ offline })} />
           </Panel>
           <Panel>
             <Text style={styles.subtitle}>AI narration</Text>
-            <Toggle title="Rewrite live hints" text="Send the article title and excerpt to your configured provider when online."
+            <Toggle title="Personalize hints with AI" text="Find facts in downloaded articles using your configured provider. Requires a connection and full-text packs."
               value={settings.narration.enabled} onChange={enableNarration} />
+            {settings.narration.enabled && <>
+              <Field label="Interests, separated by commas" value={keywords} onChangeText={setKeywords}
+                placeholder="geology, railways" maxLength={400} />
+              <View style={styles.row}><Button label="Save interests" onPress={() => {
+                const interests = parseInterests(keywords);
+                update({ narration: { ...readSettings().narration, interests } });
+                setKeywords(interests.join(', '));
+              }} /></View>
+            </>}
             <Field label="HTTPS chat completions endpoint" value={endpoint} onChangeText={setEndpoint} autoCapitalize="none"
               autoCorrect={false} keyboardType="url" placeholder="https://provider.example/v1/chat/completions" />
             <Field label="Model" value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false}
@@ -392,10 +399,12 @@ function Companion() {
         </Pressable>)}
       </View>
 
-      <Modal visible={Boolean(activeHint)} animationType="slide" onRequestClose={() => setActiveHint(null)}>
+      <Modal visible={Boolean(activeHint)} animationType="slide"
+        onRequestClose={() => { if (readingArticle) setReadingArticle(false); else closeHint(); }}>
         {activeHint && <SafeAreaView style={styles.screen}>
-          <ScrollView contentContainerStyle={styles.body}>
-            <View style={styles.row}><Button label="Back" onPress={() => setActiveHint(null)} /></View>
+          {readingArticle ? <OfflineArticle article={activeHint.article} back={() => setReadingArticle(false)}
+            openDownloads={() => { closeHint(); selectTab('downloads'); }} /> : <ScrollView contentContainerStyle={styles.body}>
+            <View style={styles.row}><Button label="Back" onPress={closeHint} /></View>
             <Text style={styles.label}>{describeHint(activeHint)}</Text>
             <Text accessibilityRole="header" style={styles.title}>{activeHint.article.title}</Text>
             <Text style={styles.fact}>{activeHint.text}</Text>
@@ -406,14 +415,15 @@ function Companion() {
               <Text style={styles.subtitle}>Source</Text>
               <Text style={styles.copy}>{activeHint.article.title} · Wikipedia contributors</Text>
               {activeHint.origin !== 'demo' && <Text style={styles.small}>
-                {activeHint.narrated ? 'Adapted from the Wikipedia introduction.' : 'Wikipedia introduction, shortened for this hint.'}
+                {activeHint.narrated ? 'AI-written from Wikipedia article text.' : 'Wikipedia introduction, shortened for this hint.'}
               </Text>}
               <View style={styles.row}>
-                <Button label="Open Wikipedia article" onPress={() => { void Linking.openURL(activeHint.article.url).catch(error => Alert.alert('Could not open Wikipedia', errorText(error))); }} />
+                {activeHint.origin !== 'demo' && <Button label="Read full article offline" onPress={() => setReadingArticle(true)} />}
+                <Button label="Source on Wikipedia" variant="plain" onPress={() => { void Linking.openURL(activeHint.article.url).catch(error => Alert.alert('Could not open Wikipedia', errorText(error))); }} />
                 <Button label="CC BY-SA 4.0" variant="plain" onPress={() => { void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/').catch(error => Alert.alert('Could not open license', errorText(error))); }} />
               </View>
             </Panel>
-          </ScrollView>
+          </ScrollView>}
         </SafeAreaView>}
       </Modal>
     </SafeAreaView>

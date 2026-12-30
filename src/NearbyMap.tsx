@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Camera, GeoJSONSource, Layer, Map as NativeMap } from '@maplibre/maplibre-react-native';
-import type { CameraRef, GeoJSONSourceRef, InitialViewState, MapProps } from '@maplibre/maplibre-react-native';
-import { Article, DISCOVERY_RADIUS, distanceBetween, excerpt, Hint, Point, validPoint } from './model';
-import { mergeMapPins } from './mapPins';
-import { nearbyArticles } from './sources';
-import { nearbyPackArticles } from './statePacks';
-import { readNearbyHints } from './storage';
+import type { CameraRef, GeoJSONSourceRef, InitialViewState, MapProps, MapRef, ViewState } from '@maplibre/maplibre-react-native';
+import { Article, distanceBetween, excerpt, Hint, Point, validPoint } from './model';
+import { readPackText, visiblePackPins } from './statePacks';
+import type { PackPin, StatePack } from './statePacks';
+import { readHint, readSeenArticleIds } from './storage';
 import { Button, color, Panel, styles } from './ui';
 
 const onlineStyle = 'https://tiles.openfreemap.org/styles/liberty';
@@ -17,38 +16,51 @@ const offlineStyle: MapProps['mapStyle'] = {
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#23362e' } }],
 };
 const initialCamera: InitialViewState = { center: [10.45, 51.16], zoom: 5.2 };
+const locationZoom = 15;
+const minimumPinsZoom = 11;
 const colors = { unseen: '#dbef92', seen: '#263e35', contrast: '#193322', location: '#3a88fb' };
 
 type Permission = { granted: boolean; canAskAgain: boolean };
 
 function coordinates(point: Point): [number, number] { return [point.longitude, point.latitude]; }
 
-export function NearbyMap({ language, offline, historyKey, openHint }:
-  { language: Article['language']; offline: boolean; historyKey?: string; openHint: (hint: Hint) => void }) {
+export function NearbyMap({ language, installed, historyKey, openHint, openDownloads }:
+  { language: Article['language']; installed: StatePack[]; historyKey?: string; openHint: (hint: Hint) => void; openDownloads: () => void }) {
+  const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const markerSource = useRef<GeoJSONSourceRef>(null);
   const mapReady = useRef(false);
   const centered = useRef(false);
+  const requestedLocation = useRef(false);
+  const openingPin = useRef<symbol | null>(null);
   const [permission, setPermission] = useState<Permission>();
   const [point, setPoint] = useState<Point>();
   const [locationError, setLocationError] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  const [articles, setArticles] = useState<Article[]>([]);
+  const [view, setView] = useState<Pick<ViewState, 'bounds' | 'zoom'>>();
+  const [pins, setPins] = useState<PackPin[]>([]);
   const [loadingArticles, setLoadingArticles] = useState(false);
   const [articlesUnavailable, setArticlesUnavailable] = useState(false);
-  const [requestNumber, setRequestNumber] = useState(0);
+  const [pinMessage, setPinMessage] = useState('');
+  const seen = useMemo(() => readSeenArticleIds(language), [language, historyKey]);
+  const hasDownloads = installed.some(pack => pack.language === language);
+  const showPins = Boolean(view && view.zoom >= minimumPinsZoom);
 
   useEffect(() => {
     let mounted = true;
     const check = () => {
-      void Location.getForegroundPermissionsAsync().then(result => {
+      void Location.getForegroundPermissionsAsync().then(async result => {
+        if (mounted && result.status === 'undetermined' && !requestedLocation.current) {
+          requestedLocation.current = true;
+          result = await Location.requestForegroundPermissionsAsync();
+        }
         if (mounted) setPermission(result);
       }).catch(() => undefined);
     };
     check();
     const listener = AppState.addEventListener('change', state => { if (state === 'active') check(); });
-    return () => { mounted = false; listener.remove(); };
+    return () => { mounted = false; openingPin.current = null; listener.remove(); };
   }, []);
 
   useEffect(() => {
@@ -80,45 +92,70 @@ export function NearbyMap({ language, offline, historyKey, openHint }:
   }, [permission?.granted]);
 
   useEffect(() => {
-    if (!point || offline) {
-      setArticles([]);
+    if (!view || view.zoom < minimumPinsZoom || !hasDownloads) {
+      setPins([]);
       setLoadingArticles(false);
       setArticlesUnavailable(false);
       return;
     }
     let active = true;
-    setArticles([]);
     setLoadingArticles(true);
     setArticlesUnavailable(false);
-    void nearbyArticles(point, DISCOVERY_RADIUS, language, 50)
-      .then(found => { if (active) setArticles(found); })
-      .catch(() => { if (active) setArticlesUnavailable(true); })
-      .finally(() => { if (active) setLoadingArticles(false); });
-    return () => { active = false; };
-  }, [point, offline, language, requestNumber]);
+    const timer = setTimeout(() => {
+      void visiblePackPins(view.bounds, language, installed)
+        .then(found => { if (active) setPins([...new Map(found.map(pin => [pin.id, pin])).values()]); })
+        .catch(() => { if (active) { setPins([]); setArticlesUnavailable(true); } })
+        .finally(() => { if (active) setLoadingArticles(false); });
+    }, 140);
+    return () => { active = false; clearTimeout(timer); };
+  }, [view, language, installed, hasDownloads]);
 
   useEffect(() => {
     if (point && !centered.current && mapReady.current) {
-      camera.current?.jumpTo({ center: coordinates(point), zoom: 15 });
       centered.current = true;
+      camera.current?.jumpTo({ center: coordinates(point), zoom: locationZoom });
     }
   }, [point]);
 
-  const downloaded = useMemo(() => point ? nearbyPackArticles(point, language) : [], [point, language]);
-  const seen = useMemo(() => point ? readNearbyHints(point, language) : [], [point, language, historyKey]);
-  const pins = useMemo(() => point ? mergeMapPins(point, downloaded, offline ? [] : articles, seen) : [],
-    [point, downloaded, offline, articles, seen]);
-
-  const features: GeoJSON.FeatureCollection<GeoJSON.Point> = {
+  const features = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({
     type: 'FeatureCollection',
-    features: pins.map(pin => ({
+    features: (showPins ? pins : []).map(pin => ({
       type: 'Feature',
-      geometry: { type: 'Point', coordinates: coordinates(pin.article.point) },
-      properties: { id: pin.article.id, seen: Boolean(pin.seen) },
+      geometry: { type: 'Point', coordinates: coordinates(pin.point) },
+      properties: { id: pin.id, seen: seen.has(pin.id) },
     })),
-  };
-  const selected = pins.find(pin => pin.article.id === selectedId);
-  const blankMap = offline || tilesUnavailable;
+  }), [pins, seen, showPins]);
+  const selected = showPins ? pins.find(pin => pin.id === selectedId) : undefined;
+
+  function selectPin(id: string) {
+    openingPin.current = null;
+    setPinMessage('');
+    setSelectedId(id);
+  }
+
+  async function readPin(pin: PackPin) {
+    const saved = readHint(pin.id);
+    if (saved) {
+      openHint(saved);
+      return;
+    }
+    const request = Symbol();
+    openingPin.current = request;
+    try {
+      const extract = await readPackText(pin, false);
+      if (!extract) throw new Error('Article is no longer downloaded.');
+      if (openingPin.current !== request) return;
+      openHint({
+        id: pin.id, article: { ...pin, extract }, origin: 'offline',
+        text: excerpt(extract), timestamp: Date.now(), narrated: false,
+        distance: point ? distanceBetween(point, pin.point) : null,
+      });
+    } catch {
+      if (openingPin.current === request) setPinMessage('Could not open this downloaded article.');
+    } finally {
+      if (openingPin.current === request) openingPin.current = null;
+    }
+  }
 
   function findMe() {
     if (!permission?.granted) {
@@ -130,25 +167,32 @@ export function NearbyMap({ language, offline, historyKey, openHint }:
         .catch(() => setLocationError('Location access is unavailable.'));
       return;
     }
-    if (point) camera.current?.easeTo({ center: coordinates(point), zoom: 15, duration: 300 });
-    if (tilesUnavailable) setTilesUnavailable(false);
-    if (articlesUnavailable) setRequestNumber(current => current + 1);
+    if (point) {
+      centered.current = true;
+      camera.current?.easeTo({ center: coordinates(point), zoom: locationZoom, duration: 300 });
+    }
   }
 
   return <View style={mapStyles.screen}>
     <NativeMap
+      ref={map}
       style={StyleSheet.absoluteFill}
       androidView="texture"
-      mapStyle={blankMap ? offlineStyle : onlineStyle}
-      onDidFailLoadingMap={() => { if (!offline) setTilesUnavailable(true); }}
+      mapStyle={tilesUnavailable ? offlineStyle : onlineStyle}
+      onDidFailLoadingMap={() => setTilesUnavailable(true)}
       onDidFinishLoadingMap={() => {
         mapReady.current = true;
+        void map.current?.getViewState().then(setView).catch(() => undefined);
         if (point && !centered.current) {
-          camera.current?.jumpTo({ center: coordinates(point), zoom: 15 });
           centered.current = true;
+          camera.current?.jumpTo({ center: coordinates(point), zoom: locationZoom });
         }
       }}
-      onPress={() => setSelectedId('')}
+      onRegionDidChange={({ nativeEvent }) => {
+        if (nativeEvent.userInteraction) centered.current = true;
+        setView({ bounds: nativeEvent.bounds, zoom: nativeEvent.zoom });
+      }}
+      onPress={() => selectPin('')}
       logo={false}
     >
       <Camera ref={camera} initialViewState={initialCamera} />
@@ -163,13 +207,13 @@ export function NearbyMap({ language, offline, historyKey, openHint }:
             void markerSource.current?.getClusterExpansionZoom(cluster)
               .then(zoom => camera.current?.easeTo({ center: [longitude, latitude], zoom })).catch(() => undefined);
           } else if (typeof feature.properties?.id === 'string') {
-            setSelectedId(feature.properties.id);
+            selectPin(feature.properties.id);
           }
         }}>
         <Layer id="wiki-clusters" type="circle" filter={['has', 'point_count']} paint={{
           'circle-radius': 14, 'circle-color': colors.contrast, 'circle-stroke-width': 2, 'circle-stroke-color': colors.unseen,
         }} />
-        {!blankMap && <Layer id="wiki-cluster-counts" type="symbol" filter={['has', 'point_count']} layout={{
+        {!tilesUnavailable && <Layer id="wiki-cluster-counts" type="symbol" filter={['has', 'point_count']} layout={{
           'text-field': ['to-string', ['get', 'point_count']], 'text-size': 11,
         }} paint={{ 'text-color': color.text }} />}
         <Layer id="wiki-pins" type="circle" filter={['!', ['has', 'point_count']]} paint={{
@@ -191,16 +235,13 @@ export function NearbyMap({ language, offline, historyKey, openHint }:
       <Button label={permission?.granted ? 'Center on me' : 'Find me'} disabled={permission?.granted && !point} onPress={findMe} />
     </View>
     <View pointerEvents="box-none" style={mapStyles.details}>
-      {selected && point ? <Panel>
-        <Text style={styles.label}>{selected.seen ? 'Seen' : 'New'} · Wikipedia</Text>
-        <Text accessibilityRole="header" style={styles.subtitle} numberOfLines={2}>{selected.article.title}</Text>
+      {selected ? <Panel>
+        <Text style={styles.label}>{seen.has(selected.id) ? 'Seen' : 'New'} · Wikipedia</Text>
+        <Text accessibilityRole="header" style={styles.subtitle} numberOfLines={2}>{selected.title}</Text>
+        {pinMessage !== '' && <Text style={styles.small}>{pinMessage}</Text>}
         <View style={styles.row}>
-          <Button label="Read hint" variant="primary" onPress={() => openHint(selected.seen ?? {
-            id: selected.article.id, article: selected.article, origin: selected.origin,
-            text: excerpt(selected.article.extract), timestamp: Date.now(), narrated: false,
-            distance: distanceBetween(point, selected.article.point),
-          })} />
-          <Button label="Close" variant="plain" onPress={() => setSelectedId('')} />
+          <Button label="Read hint" variant="primary" onPress={() => { void readPin(selected); }} />
+          <Button label="Close" variant="plain" onPress={() => selectPin('')} />
         </View>
       </Panel> : <View style={mapStyles.legend}>
         <View style={styles.row}>
@@ -209,14 +250,17 @@ export function NearbyMap({ language, offline, historyKey, openHint }:
           <Text style={[styles.small, { color: '#91bbff' }]}>● You</Text>
         </View>
         <Text accessibilityLiveRegion="polite" style={styles.small}>
-          {locationError || (!permission?.granted ? 'Allow location access to see Wikipedia pins near you.'
-            : !point ? 'Finding your location…'
-              : loadingArticles ? 'Loading nearby Wikipedia pins…'
-                : pins.length > 0 ? `${pins.length} nearby ${pins.length === 1 ? 'article' : 'articles'} · within 750 m`
-                  : 'No Wikipedia pins nearby.')}
+          {!hasDownloads ? 'Download Wikipedia to see article pins.'
+            : articlesUnavailable ? 'Could not load downloaded pins.'
+              : !showPins ? 'Zoom in to see downloaded Wikipedia pins.'
+                : loadingArticles ? 'Loading Wikipedia pins…'
+                  : pins.length === 0 ? 'No downloaded Wikipedia pins here.'
+                    : `${pins.length} ${pins.length === 1 ? 'article' : 'articles'} in view`}
         </Text>
-        {blankMap && <Text style={styles.small}>Offline map view · downloaded and seen pins</Text>}
-        {articlesUnavailable && !blankMap && <Text style={styles.small}>Live Wikipedia pins are unavailable.</Text>}
+        {locationError !== '' && <Text style={styles.small}>{locationError}</Text>}
+        {permission?.granted && !point && !locationError && <Text style={styles.small}>Finding your location…</Text>}
+        {!hasDownloads && <Button label="Downloads" variant="plain" onPress={openDownloads} />}
+        {tilesUnavailable && <Button label="Retry basemap" variant="plain" onPress={() => setTilesUnavailable(false)} />}
       </View>}
     </View>
   </View>;

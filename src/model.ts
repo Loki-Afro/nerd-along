@@ -10,13 +10,10 @@ export type Article = {
 };
 
 export type Settings = {
-  interests: string[];
-  strict: boolean;
-  offline: boolean;
   alerts: 'text' | 'audio' | 'quiet';
   cooldownMinutes: number;
   language: Article['language'];
-  narration: { enabled: boolean; endpoint: string; model: string };
+  narration: { enabled: boolean; endpoint: string; model: string; interests: string[]; articleTextConsent: boolean };
 };
 
 export type Hint = {
@@ -25,18 +22,15 @@ export type Hint = {
   text: string;
   origin: 'live' | 'offline' | 'demo';
   narrated: boolean;
-  distance: number;
+  distance: number | null;
   timestamp: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  interests: [],
-  strict: false,
-  offline: false,
   alerts: 'text',
   cooldownMinutes: 5,
   language: 'en',
-  narration: { enabled: false, endpoint: '', model: '' },
+  narration: { enabled: false, endpoint: '', model: '', interests: [], articleTextConsent: false },
 };
 
 export const DISCOVERY_RADIUS = 750;
@@ -96,20 +90,13 @@ export function factKey(article: Article) {
 }
 
 export function selectArticle(
-  candidates: { article: Article; origin: Hint['origin'] }[], point: Point, settings: Settings,
-  seenIds: Set<string>, seenFacts: Set<string>, explore: boolean,
+  candidates: Article[], point: Point, language: Article['language'], seenIds: Set<string>, seenFacts: Set<string>,
 ) {
-  const interests = settings.interests.map(normalize).filter(Boolean);
-  const ranked = candidates.flatMap(candidate => {
-    const { article } = candidate;
-    if (article.language !== settings.language || seenIds.has(article.id) || seenFacts.has(factKey(article))) return [];
+  let closest: { article: Article; distance: number } | undefined;
+  for (const article of candidates) {
+    if (article.language !== language || seenIds.has(article.id) || seenFacts.has(factKey(article))) continue;
     const distance = distanceBetween(article.point, point);
-    if (distance > DISCOVERY_RADIUS) return [];
-    const searchable = ` ${normalize(`${article.title} ${article.extract}`)} `;
-    const matches = interests.filter(term => searchable.includes(` ${term} `)).length;
-    if (settings.strict && interests.length > 0 && !matches) return [];
-    return [{ ...candidate, distance, matches }];
-  });
-  const outside = explore && interests.length > 0 ? ranked.filter(item => item.matches === 0) : [];
-  return (outside.length ? outside : ranked).sort((a, b) => b.matches - a.matches || a.distance - b.distance)[0];
+    if (distance <= DISCOVERY_RADIUS && (!closest || distance < closest.distance)) closest = { article, distance };
+  }
+  return closest;
 }

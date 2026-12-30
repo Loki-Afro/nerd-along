@@ -3,12 +3,12 @@ import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
-import { Article, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Point, selectArticle, validPoint } from './model';
+import { distanceBetween, excerpt, factKey, Hint, Point, selectArticle, Settings, validPoint } from './model';
 import { playHint, stopHint } from './playback';
-import { nearbyArticles, narrate } from './sources';
-import { nearbyPackArticles } from './statePacks';
+import { narrate } from './sources';
+import { nearbyPackArticles, readPackText } from './statePacks';
 import {
-  readMemory, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
+  lastHintTime, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
   saveOutingMode, saveSession, saveStatus,
 } from './storage';
 
@@ -83,6 +83,11 @@ function updateStatus(sessionId: string, message: string) {
   if (readSession()?.id === sessionId) saveStatus(message);
 }
 
+function sameNarration(a: Settings['narration'], b: Settings['narration']) {
+  return b.enabled && a.endpoint === b.endpoint && a.model === b.model
+    && JSON.stringify(a.interests) === JSON.stringify(b.interests);
+}
+
 export async function discover(point: Point, force = false) {
   const session = readSession();
   if (!session || scanInProgress || !validPoint(point)) return;
@@ -91,8 +96,7 @@ export async function discover(point: Point, force = false) {
     const settings = readSettings();
     const now = Date.now();
     const cooldown = settings.cooldownMinutes * MINUTE;
-    const memory = readMemory();
-    if (now - memory.last < cooldown) return;
+    if (now - lastHintTime() < cooldown) return;
     const previous = readScan();
     if (!force && previous) {
       const elapsed = now - previous.at;
@@ -100,56 +104,43 @@ export async function discover(point: Point, force = false) {
     }
     saveScan({ at: now, point });
 
-    const candidates = new Map<string, { article: Article; origin: Hint['origin'] }>();
-    for (const article of nearbyPackArticles(point, settings.language)) {
-      candidates.set(article.id, { article, origin: 'offline' });
-    }
-    let liveUnavailable = false;
-    if (!settings.offline) {
-      try {
-        for (const article of await nearbyArticles(point, DISCOVERY_RADIUS, settings.language, 20)) {
-          candidates.set(article.id, { article, origin: 'live' });
-        }
-      } catch {
-        liveUnavailable = true;
-      }
-    }
-    if (readSession()?.id !== session.id) return;
-    const current = readSettings();
-    if (current.language !== settings.language || current.offline !== settings.offline) return;
-
-    const ids = [...candidates.keys()];
-    const facts = [...new Set([...candidates.values()].map(({ article }) => factKey(article)))];
+    const candidates = nearbyPackArticles(point, settings.language);
+    const ids = candidates.map(article => article.id);
+    const facts = [...new Set(candidates.map(factKey))];
     const seenIds = new Set(readSeen(ids).map(item => item.article_id));
     const seenFacts = new Set(readSeenFacts(facts));
-    const selection = selectArticle([...candidates.values()], point, current, seenIds, seenFacts, (memory.total + 1) % 4 === 0);
+    const selection = selectArticle(candidates, point, settings.language, seenIds, seenFacts);
     if (!selection) {
-      updateStatus(session.id, liveUnavailable
-        ? 'Wikipedia is unavailable. No new matching hint in your downloads.'
-        : 'No new matching places here yet.');
+      updateStatus(session.id, candidates.length ? 'No new places in your downloads nearby.' : 'No downloaded articles nearby.');
       return;
     }
 
-    const { article, distance, origin } = selection;
-    let text = excerpt(article.extract);
+    const { article, distance } = selection;
+    const fallback = excerpt(article.extract);
+    let text = fallback;
     let narrated = false;
-    if (origin === 'live' && current.narration.enabled) {
+    if (settings.narration.enabled) {
       try {
-        const token = await readProviderToken(current.narration.endpoint);
-        if (readSession()?.id !== session.id || readSettings().offline) return;
-        text = await narrate(article, current.narration, token);
-        narrated = true;
+        const body = await readPackText(article, true);
+        if (body) {
+          const token = await readProviderToken(settings.narration.endpoint);
+          const current = readSettings();
+          if (readSession()?.id !== session.id || current.language !== article.language) return;
+          if (sameNarration(settings.narration, current.narration)) {
+            text = await narrate(article, body, settings.narration, token);
+            narrated = true;
+          }
+        }
       } catch { /* Keep the source excerpt when the optional service is unavailable. */ }
     }
 
     const latest = readSettings();
-    if (latest.language !== article.language || (latest.offline && origin !== 'offline')) return;
-    if (narrated && (!latest.narration.enabled || current.narration.endpoint !== latest.narration.endpoint
-      || current.narration.model !== latest.narration.model)) {
-      text = excerpt(article.extract);
+    if (latest.language !== article.language) return;
+    if (narrated && !sameNarration(settings.narration, latest.narration)) {
+      text = fallback;
       narrated = false;
     }
-    const hint: Hint = { id: article.id, article, text, distance, origin, narrated, timestamp: Date.now() };
+    const hint: Hint = { id: article.id, article, text, distance, origin: 'offline', narrated, timestamp: Date.now() };
     if (recordHint(hint, session.id, latest.cooldownMinutes * MINUTE)) {
       updateStatus(session.id, 'Looking for stories nearby');
       if (readSession()?.id === session.id) await deliver(hint, latest.alerts);

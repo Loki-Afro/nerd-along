@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, DISCOVERY_RADIUS, distanceBetween, excerpt, factKey, Hint, Point, Settings } from './model';
+import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, excerpt, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -37,8 +37,18 @@ function writeState(key: string, value: unknown) {
 }
 
 export function readSettings() {
-  const saved = readState<Partial<Settings>>('settings');
-  return { ...DEFAULT_SETTINGS, ...saved, narration: { ...DEFAULT_SETTINGS.narration, ...saved?.narration } };
+  const saved = readState<Partial<Omit<Settings, 'narration'>> & {
+    narration?: Partial<Settings['narration']>; interests?: string[];
+  }>('settings');
+  const narration = { ...DEFAULT_SETTINGS.narration, ...saved?.narration };
+  if (!narration.articleTextConsent) narration.enabled = false;
+  narration.interests = saved?.narration?.interests ?? saved?.interests ?? [];
+  return {
+    alerts: saved?.alerts ?? DEFAULT_SETTINGS.alerts,
+    cooldownMinutes: saved?.cooldownMinutes ?? DEFAULT_SETTINGS.cooldownMinutes,
+    language: saved?.language ?? DEFAULT_SETTINGS.language,
+    narration,
+  };
 }
 
 export function saveSettings(settings: Settings) { writeState('settings', settings); }
@@ -83,14 +93,11 @@ export function readHint(id: string) {
   return row ? decodeHint(row) : null;
 }
 
-export function readNearbyHints(point: Point, language: Article['language']) {
-  const latitudeMargin = DISCOVERY_RADIUS / 110_000;
-  return db().getAllSync<{ data: string }>(`
-    SELECT data FROM hints
-    WHERE article_id LIKE ? AND json_extract(data, '$.article.point.latitude') BETWEEN ? AND ?
-  `, `${language}:%`, point.latitude - latitudeMargin, point.latitude + latitudeMargin)
-    .map(decodeHint)
-    .filter(hint => distanceBetween(point, hint.article.point) <= DISCOVERY_RADIUS);
+export function readSeenArticleIds(language: Article['language']) {
+  const rows = db().getAllSync<{ article_id: string }>(
+    'SELECT article_id FROM hints WHERE article_id >= ? AND article_id < ?', `${language}:`, `${language};`,
+  );
+  return new Set(rows.map(row => row.article_id));
 }
 
 export function onDiscoveryChange(listener: () => void) {
@@ -99,11 +106,8 @@ export function onDiscoveryChange(listener: () => void) {
   });
 }
 
-export function readMemory() {
-  const row = db().getFirstSync<{ last: number | null; total: number }>(
-    'SELECT MAX(created) AS last, COUNT(*) AS total FROM hints',
-  );
-  return { last: row?.last ?? 0, total: row?.total ?? 0 };
+export function lastHintTime() {
+  return db().getFirstSync<{ last: number | null }>('SELECT MAX(created) AS last FROM hints')?.last ?? 0;
 }
 
 export function readSeen(candidates: string[]) {

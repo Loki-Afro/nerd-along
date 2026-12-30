@@ -39,35 +39,36 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 ## Nerd along
 
 1. Open **Nerd Along** and tap **Let’s nerd along**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
-2. Set optional keywords in **Settings**. The app searches within 750 m. Hints can appear as text notifications, device speech, or in history only.
-3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. In **Settings → Delivery → Wikipedia language**, choose the language you want Nerd Along to use for hints. Match it to the downloaded pack and turn on **Offline mode** to use downloads exclusively. Opening the full article requires a connection.
+2. The app searches your downloads for the closest eligible article within 750 m. Hints can appear as text notifications, device speech, or in history only.
+3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. Match the pack language in **Settings → Delivery → Wikipedia language**. Choose **Read full article offline** from a hint to read the downloaded text. Update older introduction-only packs to get full articles.
 4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints. Nerd Along remembers previously shown articles and matching excerpts.
 
 In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
 
-## Map nearby articles
+## Map downloaded articles
 
-Open **Map** and tap **Find me** if location permission is needed. Pins show Wikipedia articles within 750 m of your location, with separate markers for new articles and articles in your history. Tap a pin to read its hint and open the source. Use **Center on me** after panning.
+**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. Pins cluster as you zoom out and remain visible down to zoom 11, four levels wider than the default. Distinct markers identify new articles and articles in your history.
 
-The OpenStreetMap basemap is served online by OpenFreeMap. In Offline mode, downloaded pins and history remain visible on a plain map background. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
+The OpenStreetMap basemap is served online by OpenFreeMap. Downloaded pins remain visible on a plain background if the basemap fails to load. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
 
 ## Configure optional AI narration
 
-In **Settings → AI narration**, enter a complete HTTPS Chat Completions-compatible endpoint, a model ID, and an optional bearer token. Select **Save provider** and enable **Rewrite live hints**. The endpoint must accept `POST` with `model` and `messages` and return `choices[0].message.content`. The app stores the token in the system credential store and sends it only with requests for its associated endpoint.
+In **Settings → AI narration**, enter a complete HTTPS Chat Completions-compatible endpoint, a model ID, and an optional bearer token. Select **Save provider**, enable **Personalize hints with AI**, and enter any interests. The endpoint must accept `POST` with `model` and `messages` and return `choices[0].message.content`. The app stores the token in the system credential store and sends it only with requests for its associated endpoint.
 
-The provider receives the source title, excerpt, and language. The original article remains linked in each hint. Disabled, failed, and offline narration use the Wikipedia excerpt.
+The provider receives the article title, language, interests, and text from the installed pack. For long articles, the app selects passages from across the body and prioritizes keyword matches. The provider looks for supported facts related to the interests. The hint uses the Wikipedia introduction when AI is off, the pack has introductions only, or the provider is unavailable.
 
 ## Publish Wikipedia state packs
 
 Run the **Build Wikipedia state packs** workflow with an available `YYYYMMDD` CirrusSearch snapshot date. It filters the German and English content snapshots by primary article coordinates, generates 32 SQLite files, and publishes them to the dedicated `wiki-packs` release. The app reads available filenames and byte sizes from that release. Each snapshot uses new asset names, so existing downloads can be updated independently of the APK. [Available CirrusSearch snapshots](https://dumps.wikimedia.org/other/cirrus_search_index/)
 
-State boundaries are generalized Natural Earth data from [PiSpace Maps](https://maps.pispace.eu/data/germany/). Packs include Wikipedia introductions, coordinates, and article IDs. Pack attribution is available in the SQLite metadata and the release’s `ATTRIBUTION.txt`.
+Packs store the plain-text article body in a separate SQLite table from introductions, coordinates, and page identifiers. Pack attribution is available in the SQLite metadata and the release’s `ATTRIBUTION-full.txt`. State boundaries use generalized Natural Earth data. [PiSpace Maps](https://maps.pispace.eu/data/germany/) · [Wikimedia text field](https://www.mediawiki.org/wiki/Extension:CirrusSearch/Schema#text)
 
 ## Prototype acceptance criteria
 
 - Start a walk and discover a nearby Wikipedia article. Open its original source from the hint or from history.
-- Enter interests as keywords. Switch between strict matching and occasional discoveries outside those interests.
-- Download article excerpts and coordinates for a state. Disconnect and discover a nearby article from the download without an AI model.
+- Enable optional AI narration and add interests. Verify that the provider uses downloaded article passages to choose facts.
+- Download a state pack. Disconnect, discover a nearby article, and read its full text offline.
+- Pan the map and zoom out four levels. Verify that downloaded pins appear across the viewport and that articles in History remain seen after reopening the app.
 - Pause and resume discovery. Check that hints are spaced out and that previously shown places or facts are suppressed.
 - Select how hints are delivered. Check background discovery, notifications, and audio on a device with the required permissions, subject to the agreed prototype scope.
 

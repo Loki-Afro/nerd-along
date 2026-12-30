@@ -6,8 +6,8 @@ import { readStatePacks, saveStatePack, deleteStatePack } from './storage';
 
 const release = 'https://github.com/Loki-Afro/nerd-along/releases/download/wiki-packs';
 const releaseApi = 'https://api.github.com/repos/Loki-Afro/nerd-along/releases/tags/wiki-packs';
-const filePattern = /^(DE-[A-Z]{2})-(en|de)-(\d{8})\.sqlite$/;
-const maxPackBytes = 250_000_000;
+const filePattern = /^(DE-[A-Z]{2})-(en|de)-(\d{8})(-full)?\.sqlite$/;
+const maxPackBytes = 2_000_000_000;
 const directory = () => new Directory(Paths.document, 'state-packs');
 
 export type StatePack = {
@@ -16,9 +16,16 @@ export type StatePack = {
   version: string;
   bytes: number;
   file: string;
+  format?: 2;
 };
 
 export function packKey(state: string, language: Article['language']) { return `${state}:${language}`; }
+
+export function isPackUpdate(candidate: StatePack, installed: StatePack) {
+  const format = candidate.format ?? 1;
+  const installedFormat = installed.format ?? 1;
+  return format > installedFormat || (format === installedFormat && candidate.version > installed.version);
+}
 
 export function formatSize(bytes: number) {
   return bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
@@ -37,11 +44,12 @@ export async function fetchStatePacks() {
       const match = filePattern.exec(asset.name);
       if (!match || asset.state !== 'uploaded' || !isStateCode(match[1]) || !Number.isSafeInteger(asset.size)
         || asset.size <= 0 || asset.size > maxPackBytes) continue;
-      const [, state, lang, version] = match;
+      const [, state, lang, version, full] = match;
       const language = lang as Article['language'];
       const key = packKey(state, language);
       const current = catalog.get(key);
-      if (!current || current.version < version) catalog.set(key, { state, language, version, bytes: asset.size, file: asset.name });
+      const pack: StatePack = { state, language, version, bytes: asset.size, file: asset.name, format: full ? 2 : undefined };
+      if (!current || isPackUpdate(pack, current)) catalog.set(key, pack);
     }
     return catalog;
   } finally { clearTimeout(timeout); }
@@ -51,7 +59,8 @@ let transferInProgress = false;
 
 export async function downloadStatePack(pack: StatePack) {
   if (transferInProgress) throw new Error('A state pack is already downloading.');
-  if (pack.file !== `${pack.state}-${pack.language}-${pack.version}.sqlite` || !filePattern.test(pack.file)) {
+  const suffix = pack.format === 2 ? '-full' : '';
+  if (pack.file !== `${pack.state}-${pack.language}-${pack.version}${suffix}.sqlite` || !filePattern.test(pack.file)) {
     throw new Error('Invalid pack filename.');
   }
   const folder = directory();
@@ -59,7 +68,7 @@ export async function downloadStatePack(pack: StatePack) {
   const partial = new File(folder, `${pack.file}.part`);
   const destination = new File(folder, pack.file);
   const old = readStatePacks().find(item => item.state === pack.state && item.language === pack.language);
-  if (old?.version === pack.version && destination.size === pack.bytes) return;
+  if (old?.file === pack.file && destination.size === pack.bytes) return;
   transferInProgress = true;
   try {
     await File.downloadFileAsync(`${release}/${pack.file}`, partial, { idempotent: true });
@@ -71,8 +80,13 @@ export async function downloadStatePack(pack: StatePack) {
         'SELECT state, language, version, format FROM pack_info',
       );
       const article = await db.getFirstAsync<{ page_id: number }>('SELECT page_id, title, lead, lat, lon FROM articles LIMIT 1');
+      const body = pack.format === 2 ? await db.getFirstAsync<{ page_id: number }>(
+        'SELECT page_id FROM article_text WHERE page_id = ? AND length(body) > 0', article?.page_id ?? -1,
+      ) : null;
       if (!info || info.state !== pack.state || info.language !== pack.language || info.version !== pack.version
-        || info.format !== 1 || !article) throw new Error('The downloaded state pack is invalid.');
+        || info.format !== (pack.format ?? 1) || !article || (pack.format === 2 && !body)) {
+        throw new Error('The downloaded state pack is invalid.');
+      }
     } finally { await db.closeAsync(); }
     partial.moveSync(destination, { overwrite: true });
     saveStatePack(pack);
@@ -99,29 +113,88 @@ export function installedStatePacks() {
   return readStatePacks().filter(pack => new File(directory(), pack.file).exists);
 }
 
+type Bounds = [west: number, south: number, east: number, north: number];
+type PackLocation = { page_id: number; title: string; lat: number; lon: number };
+export type PackPin = Omit<Article, 'extract'>;
+
+function packPin(row: PackLocation, language: Article['language']): PackPin {
+  return {
+    id: `${language}:${row.page_id}`, title: row.title, point: { latitude: row.lat, longitude: row.lon }, language,
+    url: `https://${language}.wikipedia.org/?curid=${row.page_id}`,
+  };
+}
+
+function packsInBounds([west, south, east, north]: Bounds, language: Article['language'], installed: StatePack[]) {
+  const states = germanStates.filter(({ bounds: [left, bottom, right, top] }) => south <= top && north >= bottom
+    && (west <= east ? west <= right && east >= left : west <= right || east >= left));
+  return installed.filter(pack => pack.language === language && states.some(state => state.code === pack.state));
+}
+
+async function openPack(pack: StatePack) {
+  const db = await openDatabaseAsync(pack.file, { useNewConnection: true }, directory().uri);
+  try {
+    await db.execAsync('PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;');
+    return db;
+  } catch (error) {
+    await db.closeAsync();
+    throw error;
+  }
+}
+
+export async function visiblePackPins(bounds: Bounds, language: Article['language'], installed: StatePack[]) {
+  const [west, south, east, north] = bounds;
+  if (!bounds.every(Number.isFinite) || south > north) return [];
+  const rows = await Promise.all(packsInBounds(bounds, language, installed).map(async pack => {
+    const db = await openPack(pack);
+    try {
+      const longitude = west <= east ? 'lon BETWEEN ? AND ?' : '(lon >= ? OR lon <= ?)';
+      return await db.getAllAsync<PackLocation>(
+        `SELECT page_id, title, lat, lon FROM articles WHERE lat BETWEEN ? AND ? AND ${longitude}`,
+        south, north, west, east,
+      );
+    } finally { await db.closeAsync(); }
+  }));
+  return rows.flat().map(row => packPin(row, language));
+}
+
+export async function readPackText(article: PackPin, full: boolean) {
+  const { latitude, longitude } = article.point;
+  const id = Number(article.id.split(':')[1]);
+  if (!Number.isSafeInteger(id) || id <= 0 || !validPoint(article.point)) return undefined;
+  // A newer pack can contain the same page ID with slightly different coordinates.
+  const installed = installedStatePacks().filter(pack => pack.language === article.language && (!full || pack.format === 2));
+  const nearby = packsInBounds([longitude, latitude, longitude, latitude], article.language, installed);
+  const remaining = installed.filter(pack => !nearby.includes(pack));
+  for (const pack of [...nearby, ...remaining]) {
+    const db = await openPack(pack);
+    try {
+      const row = await db.getFirstAsync<{ text: string }>(full
+        ? 'SELECT body AS text FROM article_text WHERE page_id = ?'
+        : 'SELECT lead AS text FROM articles WHERE page_id = ?', id);
+      if (row?.text) return cleanWikipediaIntro(row.text);
+    } finally { await db.closeAsync(); }
+  }
+}
+
 export function nearbyPackArticles(point: Point, language: Article['language']) {
   if (!validPoint(point) || point.latitude < 46 || point.latitude > 56 || point.longitude < 4 || point.longitude > 17) return [];
   const lat = DISCOVERY_RADIUS / 110_000;
   const lon = lat / Math.cos(point.latitude * Math.PI / 180);
   const left = point.longitude - lon, right = point.longitude + lon;
   const bottom = point.latitude - lat, top = point.latitude + lat;
-  const compatible = germanStates.filter(({ bounds: [west, south, east, north] }) =>
-    left <= east && right >= west && bottom <= north && top >= south);
-  return installedStatePacks().filter(pack => pack.language === language && compatible.some(state => state.code === pack.state))
+  return packsInBounds([left, bottom, right, top], language, installedStatePacks())
     .flatMap(pack => {
       let db: SQLiteDatabase | undefined;
       try {
         db = openDatabaseSync(pack.file, { useNewConnection: true }, directory().uri);
         db.execSync('PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;');
-        return db.getAllSync<{ page_id: number; title: string; lead: string; lat: number; lon: number }>(`
+        return db.getAllSync<PackLocation & { lead: string }>(`
           SELECT page_id, title, lead, lat, lon FROM articles
           WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?
           ORDER BY (lat - ?) * (lat - ?) + (lon - ?) * (lon - ?) * 0.4 LIMIT 150
         `, bottom, top, left, right, point.latitude, point.latitude, point.longitude, point.longitude)
-          .map(({ page_id, title, lead, lat: latitude, lon: longitude }): Article => ({
-            id: `${language}:${page_id}`, title, extract: cleanWikipediaIntro(lead), point: { latitude, longitude }, language,
-            url: `https://${language}.wikipedia.org/?curid=${page_id}`,
-          })).filter(article => article.extract && distanceBetween(point, article.point) <= DISCOVERY_RADIUS);
+          .map(row => ({ ...packPin(row, language), extract: cleanWikipediaIntro(row.lead) }))
+          .filter(article => article.extract && distanceBetween(point, article.point) <= DISCOVERY_RADIUS);
       } catch {
         return [];
       } finally { db?.closeSync(); }

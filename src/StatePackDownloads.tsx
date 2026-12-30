@@ -4,7 +4,7 @@ import * as Location from 'expo-location';
 import { locate } from './discovery';
 import { Article } from './model';
 import { germanStates, stateFor } from './regions';
-import { downloadStatePack, fetchStatePacks, formatSize, installedStatePacks, packKey, removeStatePack, StatePack } from './statePacks';
+import { downloadStatePack, fetchStatePacks, formatSize, installedStatePacks, isPackUpdate, packKey, removeStatePack, StatePack } from './statePacks';
 import { dismissStatePackPrompt, readStatePackPromptDismissed } from './storage';
 import { Button, color, Panel, Segment, styles } from './ui';
 
@@ -21,7 +21,7 @@ async function locateState() {
   } finally { clearTimeout(timer); }
 }
 
-export function useStatePackDownloads(defaultLanguage: Article['language'], loadCatalog: boolean) {
+export function useStatePackDownloads(defaultLanguage: Article['language']) {
   const [dismissed, setDismissed] = useState(readStatePackPromptDismissed);
   const [state, setState] = useState<ReturnType<typeof stateFor>>();
   const [locating, setLocating] = useState(false);
@@ -43,7 +43,7 @@ export function useStatePackDownloads(defaultLanguage: Article['language'], load
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { if (loadCatalog) void refresh(); }, [loadCatalog, refresh]);
+  useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { setLanguage(defaultLanguage); }, [defaultLanguage]);
   useEffect(() => {
     if (dismissed) return;
@@ -117,9 +117,11 @@ export function StatePackSuggestion({ data, browse, language }: { data: Download
   if (data.dismissed) return null;
   const pack = data.catalog.get(packKey(data.state?.code ?? '', language));
   const saved = data.installed.find(item => item.state === data.state?.code && item.language === language);
+  const update = Boolean(pack && saved && isPackUpdate(pack, saved));
   return <Panel>
     <Text style={styles.subtitle}>{data.state ? `Explore ${data.state.name} offline` : 'Download Wikipedia for your state'}</Text>
-    <Text style={styles.copy}>{saved ? `${languageName[language]} Wikipedia is downloaded.`
+    <Text style={styles.copy}>{update && pack ? `${languageName[language]} Wikipedia update · ${formatSize(pack.bytes)}`
+      : saved ? `${languageName[language]} Wikipedia is downloaded.`
       : pack ? `${languageName[language]} Wikipedia · ${formatSize(pack.bytes)}`
       : data.state ? 'Check Downloads for availability.' : 'Find your state or choose one from the list.'}</Text>
     {data.locationMessage !== '' && <Text style={styles.small}>{data.locationMessage}</Text>}
@@ -127,7 +129,8 @@ export function StatePackSuggestion({ data, browse, language }: { data: Download
     <View style={styles.row}>
       {!data.state && <Button label={data.locating ? 'Finding your state…' : 'Find my state'} disabled={data.locating}
         onPress={() => { void data.findState(); }} />}
-      {pack && !saved && <Button label={data.downloading?.file === pack.file ? 'Downloading…' : 'Download Wikipedia'}
+      {pack && (!saved || update) && <Button label={data.downloading?.file === pack.file ? 'Downloading…'
+        : update ? 'Update Wikipedia' : 'Download Wikipedia'}
         disabled={Boolean(data.downloading)} variant="primary" onPress={() => { void data.download(pack); }} />}
       <Button label="Browse states" onPress={browse} />
       <Button label="Dismiss" variant="plain" onPress={data.dismiss} />
@@ -138,7 +141,7 @@ export function StatePackSuggestion({ data, browse, language }: { data: Download
 export function StatePackBrowser({ data, discoveryLanguage }: { data: Downloads; discoveryLanguage: Article['language'] }) {
   return <>
     <Text accessibilityRole="header" style={styles.title}>Downloads</Text>
-    <Text style={styles.copy}>Save Wikipedia introductions for offline text and audio hints.</Text>
+    <Text style={styles.copy}>Download Wikipedia articles for offline reading, map pins, and hints. Packs contain text and no images.</Text>
     <Segment options={[{ id: 'en', label: 'English' }, { id: 'de', label: 'German' }]}
       value={data.language} onChange={data.setLanguage} />
     {data.language !== discoveryLanguage && <Text style={styles.small}>
@@ -153,12 +156,13 @@ export function StatePackBrowser({ data, discoveryLanguage }: { data: Downloads;
       const current = data.catalog.get(packKey(state.code, data.language));
       const saved = data.installed.find(item => item.state === state.code && item.language === data.language);
       const isDownloading = Boolean(current && current.file === data.downloading?.file);
-      const update = Boolean(saved && current && current.version > saved.version);
+      const update = Boolean(saved && current && isPackUpdate(current, saved));
       return <Panel key={state.code}>
         <Text style={styles.subtitle}>{state.name}</Text>
         <Text style={styles.small}>{isDownloading ? 'Downloading…' : saved
-          ? `Downloaded · ${formatSize(saved.bytes)}` : current
-            ? `${formatSize(current.bytes)} download` : data.loading ? 'Checking availability…' : 'Unavailable'}</Text>
+          ? `${saved.format === 2 ? 'Full text' : 'Introductions'} downloaded · ${formatSize(saved.bytes)}` : current
+            ? `${current.format === 2 ? 'Full text' : 'Introductions'} · ${formatSize(current.bytes)}`
+            : data.loading ? 'Checking availability…' : 'Unavailable'}</Text>
         <View style={styles.row}>
           {current && (!saved || update) && <Button label={update ? `Update · ${formatSize(current.bytes)}` : 'Download'}
             disabled={Boolean(data.downloading)} onPress={() => { void data.download(current); }} />}
