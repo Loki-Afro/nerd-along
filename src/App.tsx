@@ -39,9 +39,9 @@ function errorText(error: unknown) {
 }
 
 function describeHint(hint: Hint) {
-  const origin = hint.origin === 'demo' ? 'Sample hint' : hint.origin === 'offline' ? 'Downloaded' : 'Wikipedia';
+  const status = hint.origin === 'demo' ? 'Sample hint' : hint.readAt ? 'Read' : 'Unread';
   const distance = hint.distance === null ? '' : ` · ${Math.round(hint.distance)} m away`;
-  return `${origin}${distance}${hint.narrated ? ' · AI narration' : ''}`;
+  return `${status}${distance}${hint.narrated ? ' · AI narration' : ''}`;
 }
 
 function Toggle({ title, text, value, onChange }:
@@ -61,7 +61,7 @@ function HintCard({ hint, onOpen, showDate = false }: { hint: Hint; onOpen: () =
     <Text style={styles.label}>{describeHint(hint)}</Text>
     <Text style={styles.subtitle}>{hint.article.title}</Text>
     <Text style={styles.fact} numberOfLines={3}>{hint.text}</Text>
-    {showDate && <Text style={styles.small}>{hint.readAt ? 'Read' : 'Unread'} · {new Date(hint.timestamp).toLocaleString()}</Text>}
+    {showDate && <Text style={styles.small}>{new Date(hint.timestamp).toLocaleString()}</Text>}
     <View style={styles.row}>
       <Button label="Read hint" onPress={onOpen} />
       <HintAudioButton hint={hint} />
@@ -446,7 +446,7 @@ function Companion() {
           {readingArticle ? <OfflineArticle article={activeHint.article} back={() => setReadingArticle(false)}
             openDownloads={() => { closeHint(); selectTab('downloads'); }} /> : <ScrollView contentContainerStyle={styles.body}>
             <View style={styles.row}><Button label="Back" onPress={closeHint} /></View>
-            <Text style={styles.label}>{describeHint(activeHint)}</Text>
+            <Text style={styles.label}>{describeHint(hints.find(hint => hint.id === activeHint.id) ?? activeHint)}</Text>
             <Text accessibilityRole="header" style={styles.title}>{activeHint.article.title}</Text>
             <Text style={styles.fact}>{activeHint.text}</Text>
             <View style={styles.row}>
