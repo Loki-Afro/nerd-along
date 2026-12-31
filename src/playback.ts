@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import * as Speech from 'expo-speech';
+import * as Notifications from 'expo-notifications';
 import type { Hint } from './model';
+import { markHintRead } from './storage';
 
 type Playback = { hintId: string; phase: 'starting' | 'playing' };
 type Request = { timer: ReturnType<typeof setTimeout>; ready: () => void };
@@ -83,7 +85,13 @@ export async function playHint(hint: Hint, onError?: (error: Error) => void) {
         setPlayback({ hintId: hint.id, phase: 'playing' });
         request.ready();
       },
-      onDone: finish,
+      onDone: () => {
+        if (current !== request) return;
+        try {
+          markHintRead(hint);
+          void Notifications.dismissNotificationAsync(`hint-${hint.id}`).catch(() => undefined);
+        } finally { finish(); }
+      },
       onStopped: finish,
       onError: unavailable,
     });

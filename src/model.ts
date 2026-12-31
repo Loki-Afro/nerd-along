@@ -13,6 +13,7 @@ export type Settings = {
   alerts: 'text' | 'audio' | 'quiet';
   cooldownMinutes: number;
   discoveryRadius: number;
+  snoozeMinutes: number;
   language: Article['language'];
   narration: { enabled: boolean; endpoint: string; model: string; interests: string[]; articleTextConsent: boolean };
 };
@@ -25,12 +26,14 @@ export type Hint = {
   narrated: boolean;
   distance: number | null;
   timestamp: number;
+  readAt?: number | null;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   alerts: 'text',
   cooldownMinutes: 5,
   discoveryRadius: 500,
+  snoozeMinutes: 15,
   language: 'en',
   narration: { enabled: false, endpoint: '', model: '', interests: [], articleTextConsent: false },
 };

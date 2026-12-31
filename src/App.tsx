@@ -6,14 +6,14 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import {
-  discover, locate, locationOptions, notificationPermission, pauseOuting, PLAY_ACTION, readProviderToken,
+  discover, handleSnooze, locate, locationOptions, notificationPermission, pauseOuting, PLAY_ACTION, SETTINGS_ACTION, SNOOZE_ACTION, readProviderToken,
   removeProviderToken, restoreOuting, saveProviderToken, startOuting,
 } from './discovery';
 import { Hint, parseInterests, Settings } from './model';
 import { getPlayback, playHint, stopHint, subscribeToPlayback } from './playback';
 import { narrationUrl } from './sources';
 import {
-  onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readStatus, saveScan, saveSettings,
+  endSnooze, markHintRead, onDiscoveryChange, readHint, readHints, readOutingMode, readSession, readSettings, readSnoozeUntil, readStatus, saveScan, saveSettings,
 } from './storage';
 import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
@@ -61,7 +61,7 @@ function HintCard({ hint, onOpen, showDate = false }: { hint: Hint; onOpen: () =
     <Text style={styles.label}>{describeHint(hint)}</Text>
     <Text style={styles.subtitle}>{hint.article.title}</Text>
     <Text style={styles.fact} numberOfLines={3}>{hint.text}</Text>
-    {showDate && <Text style={styles.small}>{new Date(hint.timestamp).toLocaleString()}</Text>}
+    {showDate && <Text style={styles.small}>{hint.readAt ? 'Read' : 'Unread'} · {new Date(hint.timestamp).toLocaleString()}</Text>}
     <View style={styles.row}>
       <Button label="Read hint" onPress={onOpen} />
       <HintAudioButton hint={hint} />
@@ -94,6 +94,7 @@ function Companion() {
   const [settings, setSettings] = useState(readSettings);
   const statePacks = useStatePackDownloads(settings.language);
   const [hints, setHints] = useState(readHints);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [session, setSession] = useState(readSession);
   const [status, setStatus] = useState(readStatus);
   const [activeHint, setActiveHint] = useState<Hint | null>(null);
@@ -112,7 +113,8 @@ function Companion() {
 
   const refresh = useCallback(() => {
     const next = readHints();
-    setHints(previous => previous[0]?.id === next[0]?.id && previous.length === next.length ? previous : next);
+    setHints(next);
+    setHistoryRevision(previous => previous + 1);
     const currentSession = readSession();
     setSession(previous => previous?.id === currentSession?.id ? previous : currentSession);
     setStatus(readStatus());
@@ -124,14 +126,29 @@ function Companion() {
     const app = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     const database = onDiscoveryChange(() => { if (AppState.currentState === 'active') refresh(); });
     const openFromNotification = (response: Notifications.NotificationResponse) => {
+      void Notifications.clearLastNotificationResponseAsync();
+      if (response.actionIdentifier === SETTINGS_ACTION) {
+        setActiveHint(null);
+        setTab('settings');
+        refresh();
+        return;
+      }
+      if (response.actionIdentifier === SNOOZE_ACTION) {
+        void handleSnooze(response).then(refresh).catch(error => setProblem(errorText(error)));
+        return;
+      }
       const hintId = response.notification.request.content.data?.hintId;
       const hint = typeof hintId === 'string' ? readHint(hintId) : null;
       if (!hint) return;
       setTab('history');
       setReadingArticle(false);
       setActiveHint(hint);
-      if (response.actionIdentifier === PLAY_ACTION) void playHint(hint, reportPlaybackError);
-      void Notifications.clearLastNotificationResponseAsync();
+      if (response.actionIdentifier === PLAY_ACTION) {
+        void playHint(hint, reportPlaybackError);
+      } else {
+        markHintRead(hint);
+        refresh();
+      }
     };
     const notifications = Notifications.addNotificationResponseReceivedListener(openFromNotification);
     const last = Notifications.getLastNotificationResponse();
@@ -276,6 +293,13 @@ function Companion() {
     setReadingArticle(false);
   }
 
+  function openHint(hint: Hint) {
+    markHintRead(hint);
+    setActiveHint(hint);
+    void Notifications.dismissNotificationAsync(`hint-${hint.id}`).catch(() => undefined);
+    refresh();
+  }
+
   const latest = hints[0];
   const disabled = Boolean(busy);
   const progress = outingBusy || busy;
@@ -288,7 +312,8 @@ function Companion() {
         <Text style={styles.wordmark}>Nerd Along</Text>
       </View>
       {tab === 'map' ? <NearbyMap language={settings.language} installed={statePacks.installed}
-        historyKey={latest?.id} openHint={setActiveHint} openDownloads={() => selectTab('downloads')} />
+        historyKey={String(historyRevision)} openHint={openHint}
+        openDownloads={() => selectTab('downloads')} />
         : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {progress !== '' && <View style={styles.row}><ActivityIndicator color={color.accent} /><Text style={styles.copy}>{progress}</Text></View>}
         {problem !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem}</Text>}
@@ -322,7 +347,7 @@ function Companion() {
               </>}
             </View>
           </View>
-          {latest ? <HintCard hint={latest} onOpen={() => setActiveHint(latest)} />
+          {latest ? <HintCard hint={latest} onOpen={() => openHint(latest)} />
             : <Panel>
               <Text style={styles.subtitle}>Your first discovery</Text>
               <Text style={styles.copy}>New hints will appear here and stay in your history.</Text>
@@ -335,13 +360,21 @@ function Companion() {
         {tab === 'history' && <>
           <Text accessibilityRole="header" style={styles.title}>History</Text>
           {hints.length === 0 && <Text style={styles.copy}>The stories you discover will appear here.</Text>}
-          {hints.map(hint => <HintCard key={hint.id} hint={hint} showDate onOpen={() => setActiveHint(hint)} />)}
+          {hints.map(hint => <HintCard key={hint.id} hint={hint} showDate onOpen={() => openHint(hint)} />)}
         </>}
 
         {tab === 'settings' && <>
           <Text accessibilityRole="header" style={styles.title}>Settings</Text>
           <Panel>
             <Text style={styles.subtitle}>Delivery</Text>
+            <Text style={styles.label}>Snooze</Text>
+            <Text style={styles.small}>Silence discovery notifications and automatic audio for this long.</Text>
+            <Segment options={[{ id: '15', label: '15 min' }, { id: '30', label: '30 min' }, { id: '60', label: '1 hour' }]}
+              value={String(settings.snoozeMinutes)} onChange={value => update({ snoozeMinutes: Number(value) })} />
+            {readSnoozeUntil() > Date.now() && <View style={styles.stack}>
+              <Text style={styles.small}>Snoozed until {new Date(readSnoozeUntil()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+              <Button label="End snooze" onPress={() => { endSnooze(); refresh(); }} />
+            </View>}
             <Segment options={[{ id: 'text', label: 'Text alerts' }, { id: 'audio', label: 'Audio' }, { id: 'quiet', label: 'History only' }]}
               value={settings.alerts} onChange={alerts => {
                 update({ alerts });

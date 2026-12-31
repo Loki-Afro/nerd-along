@@ -41,13 +41,15 @@ Once the **Build Android APK** workflow succeeds, open the matching entry under 
 1. Open **Nerd Along** and tap **Let’s nerd along**. Choose **Background** and grant location and notification permissions for screen-locked use. Choose **App open only** for foreground testing. **Try a sample hint** works without location access.
 2. The app searches your downloads for the closest eligible article within your discovery radius, which defaults to 500 m. Choose 100 m, 250 m, 500 m, 750 m, 1 km, or 2 km in **Settings → Delivery → Discovery radius**. Hints can appear as text notifications, device speech, or in history only.
 3. Use **Find my state** on the first screen or open **Downloads** to choose any German state. The app shows the published download size before you download a German or English pack. Match the pack language in **Settings → Delivery → Wikipedia language**. Choose **Read full article offline** from a hint to read the downloaded text. Update older introduction-only packs to get full articles.
-4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints. Nerd Along remembers previously shown articles and matching excerpts.
+4. Tap **Pause** to stop location updates and **Resume** to look for stories nearby again. **History** shows the 100 most recent hints with their read status. Opening a hint or completing its audio marks it read. Swiping a notification away leaves it unread and eligible for normal nearby discovery with the same saved text.
+
+Article notifications offer **Play hint**, **Snooze**, and **Sensitivity**. Sensitivity opens Settings. Snooze silences discovery notifications and automatic audio for the duration selected in **Settings → Delivery → Snooze**, with a 15-minute default and 30-minute and one-hour choices. The app preserves snooze across restarts. Discovery can continue on its next normal location update after snooze expires. Older history entries retain their existing seen status when upgrading.
 
 In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
 
 ## Map downloaded articles
 
-**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with individual markers as you zoom out. Distinct markers identify new articles and articles in your history.
+**Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with individual markers as you zoom out. Seen markers identify articles you have opened or finished listening to. Unread hints keep their new markers.
 
 The OpenStreetMap basemap is served online by OpenFreeMap. Downloaded pins remain visible on a plain background if the basemap fails to load. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
 

@@ -8,14 +8,17 @@ import { playHint, stopHint } from './playback';
 import { narrate } from './sources';
 import { nearbyPackArticles, readPackText } from './statePacks';
 import {
-  lastHintTime, readScan, readSeen, readSeenFacts, readSession, readSettings, recordHint, saveScan,
-  saveOutingMode, saveSession, saveStatus,
+  lastHintTime, readHint, readScan, readSeen, readSeenFacts, readSession, readSettings, readSnoozeUntil, recordHint, saveScan,
+  saveOutingMode, saveSession, saveStatus, snoozeNotifications,
 } from './storage';
 
 const TASK = 'place-companion-location';
 const CHANNEL = 'place-discoveries';
 const CATEGORY = 'place-audio';
 export const PLAY_ACTION = 'play-place-hint';
+export const SNOOZE_ACTION = 'snooze-place-hints';
+export const SETTINGS_ACTION = 'place-settings';
+const NOTIFICATION_TASK = 'place-notification-actions';
 const TOKEN_KEY = 'place-companion-narration-token';
 const MINUTE = 60_000;
 let scanInProgress = false;
@@ -35,10 +38,26 @@ export function saveProviderToken(endpoint: string, token: string) {
 export function removeProviderToken() { return SecureStore.deleteItemAsync(TOKEN_KEY); }
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false,
-  }),
+  handleNotification: async () => {
+    const visible = Date.now() >= readSnoozeUntil();
+    return { shouldShowBanner: visible, shouldShowList: visible, shouldPlaySound: visible, shouldSetBadge: false };
+  },
 });
+
+export async function handleSnooze(response: Notifications.NotificationResponse) {
+  snoozeNotifications(`${response.notification.request.identifier}:${response.notification.date}`);
+  await stopHint().catch(() => undefined);
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  await Promise.all(presented.filter(item => typeof item.request.content.data?.hintId === 'string')
+    .map(item => Notifications.dismissNotificationAsync(item.request.identifier)));
+}
+
+TaskManager.defineTask<Notifications.NotificationTaskPayload>(NOTIFICATION_TASK, async ({ data, error }) => {
+  if (!error && data && 'actionIdentifier' in data && data.actionIdentifier === SNOOZE_ACTION) await handleSnooze(data);
+});
+if (Platform.OS === 'android') {
+  void Notifications.registerTaskAsync(NOTIFICATION_TASK).catch(() => undefined);
+}
 
 export async function notificationPermission(request: boolean) {
   if (Platform.OS === 'android') {
@@ -48,6 +67,8 @@ export async function notificationPermission(request: boolean) {
   }
   await Notifications.setNotificationCategoryAsync(CATEGORY, [
     { identifier: PLAY_ACTION, buttonTitle: 'Play hint', options: { opensAppToForeground: true } },
+    { identifier: SNOOZE_ACTION, buttonTitle: 'Snooze', options: { opensAppToForeground: Platform.OS !== 'android' } },
+    { identifier: SETTINGS_ACTION, buttonTitle: 'Sensitivity', options: { opensAppToForeground: true } },
   ]);
   let permission = await Notifications.getPermissionsAsync();
   if (request && !permission.granted && permission.canAskAgain) {
@@ -56,14 +77,16 @@ export async function notificationPermission(request: boolean) {
   return permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 }
 
-async function notifyHint(hint: Hint, audio: boolean) {
+async function notifyHint(hint: Hint) {
+  if (Date.now() < readSnoozeUntil() || readHint(hint.id)?.readAt) return;
   if (!await notificationPermission(false)) return;
   await Notifications.scheduleNotificationAsync({
+    identifier: `hint-${hint.id}`,
     content: {
       title: hint.article.title,
       body: excerpt(hint.text, 150),
       data: { hintId: hint.id },
-      categoryIdentifier: audio ? CATEGORY : undefined,
+      categoryIdentifier: CATEGORY,
     },
     trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
   });
@@ -71,12 +94,13 @@ async function notifyHint(hint: Hint, audio: boolean) {
 
 async function deliver(hint: Hint, alerts: ReturnType<typeof readSettings>['alerts']) {
   if (alerts === 'quiet') return;
+  if (Date.now() < readSnoozeUntil()) return;
   const foreground = AppState.currentState === 'active';
   if (alerts === 'audio' && (foreground || Platform.OS === 'android')) {
-    await playHint(hint, foreground ? () => { void notifyHint(hint, true).catch(() => undefined); } : undefined);
+    await playHint(hint, foreground ? () => { void notifyHint(hint).catch(() => undefined); } : undefined);
     if (foreground) return;
   }
-  await notifyHint(hint, alerts === 'audio');
+  await notifyHint(hint);
 }
 
 function updateStatus(sessionId: string, message: string) {
@@ -95,6 +119,10 @@ export async function discover(point: Point, force = false) {
   try {
     const settings = readSettings();
     const now = Date.now();
+    if (now < readSnoozeUntil()) {
+      updateStatus(session.id, 'Notifications snoozed');
+      return;
+    }
     const cooldown = settings.cooldownMinutes * MINUTE;
     if (now - lastHintTime() < cooldown) return;
     const previous = readScan();
@@ -108,6 +136,11 @@ export async function discover(point: Point, force = false) {
     const ids = candidates.map(article => article.id);
     const facts = [...new Set(candidates.map(factKey))];
     const seenIds = new Set(readSeen(ids).map(item => item.article_id));
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    for (const notification of presented) {
+      const id = notification.request.content.data?.hintId;
+      if (typeof id === 'string') seenIds.add(id);
+    }
     const seenFacts = new Set(readSeenFacts(facts));
     const selection = selectArticle(candidates, point, settings.language, seenIds, seenFacts, settings.discoveryRadius);
     if (!selection) {
@@ -116,10 +149,11 @@ export async function discover(point: Point, force = false) {
     }
 
     const { article, distance } = selection;
+    const saved = readHint(article.id);
     const fallback = excerpt(article.extract);
-    let text = fallback;
-    let narrated = false;
-    if (settings.narration.enabled) {
+    let text = saved?.text ?? fallback;
+    let narrated = saved?.narrated ?? false;
+    if (!saved && settings.narration.enabled) {
       try {
         const body = await readPackText(article, true);
         if (body) {
@@ -135,8 +169,9 @@ export async function discover(point: Point, force = false) {
     }
 
     const latest = readSettings();
-    if (latest.language !== article.language || distance > latest.discoveryRadius) return;
-    if (narrated && !sameNarration(settings.narration, latest.narration)) {
+    if (readSession()?.id !== session.id || latest.language !== article.language || distance > latest.discoveryRadius
+      || Date.now() < readSnoozeUntil()) return;
+    if (!saved && narrated && !sameNarration(settings.narration, latest.narration)) {
       text = fallback;
       narrated = false;
     }
