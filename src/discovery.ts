@@ -6,10 +6,11 @@ import * as TaskManager from 'expo-task-manager';
 import { distanceBetween, excerpt, factKey, Hint, Point, selectArticle, Settings, validPoint } from './model';
 import { playHint, stopHint } from './playback';
 import { narrate } from './sources';
-import { nearbyPackArticles, readPackText } from './statePacks';
+import { installedStatePacks, nearbyPackArticles, readPackText } from './statePacks';
+import { stateFor } from './regions';
 import {
-  lastHintTime, readHint, readScan, readSeen, readSeenFacts, readSession, readSettings, readSnoozeUntil, recordHint, saveScan,
-  saveOutingMode, saveSession, saveStatus, snoozeNotifications,
+  lastHintTime, readDownloadPrompt, readHint, readScan, readSeen, readSeenFacts, readSession, readSettings, readSnoozeUntil, recordHint, saveScan,
+  saveDownloadPrompt, saveOutingMode, saveSession, saveStatus, snoozeNotifications,
 } from './storage';
 
 const TASK = 'place-companion-location';
@@ -22,6 +23,45 @@ const NOTIFICATION_TASK = 'place-notification-actions';
 const TOKEN_KEY = 'place-companion-narration-token';
 const MINUTE = 60_000;
 let scanInProgress = false;
+let downloadCheckInProgress = false;
+let requestedDownloadPermission = false;
+
+export async function suggestPackDownload(point: Point) {
+  if (!validPoint(point) || downloadCheckInProgress) return;
+  downloadCheckInProgress = true;
+  try {
+    const state = stateFor(point);
+    const language = readSettings().language;
+    const previousPrompt = readDownloadPrompt();
+    if (!state || installedStatePacks().some(pack => pack.state === state.code && pack.language === language)) {
+      if (previousPrompt) {
+        await Notifications.dismissNotificationAsync(`download-${previousPrompt.replace(':', '-')}`).catch(() => undefined);
+        saveDownloadPrompt(null);
+      }
+      return;
+    }
+    const key = `${state.code}:${language}`;
+    if (readDownloadPrompt() === key || Date.now() < readSnoozeUntil()) return;
+    const request = AppState.currentState === 'active' && !requestedDownloadPermission;
+    if (request) requestedDownloadPermission = true;
+    if (!await notificationPermission(request)) return;
+    if (readSettings().language !== language || Date.now() < readSnoozeUntil()
+      || installedStatePacks().some(pack => pack.state === state.code && pack.language === language)) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: `download-${state.code}-${language}`,
+      content: {
+        title: `Download Wikipedia for ${state.name}`,
+        body: `${language === 'de' ? 'German' : 'English'} articles for this state are missing. Tap to open Downloads.`,
+        data: { kind: 'download-state', state: state.code, language },
+      },
+      trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
+    });
+    saveDownloadPrompt(key);
+    if (previousPrompt && previousPrompt !== key) {
+      await Notifications.dismissNotificationAsync(`download-${previousPrompt.replace(':', '-')}`).catch(() => undefined);
+    }
+  } finally { downloadCheckInProgress = false; }
+}
 
 export async function readProviderToken(endpoint: string) {
   const raw = await SecureStore.getItemAsync(TOKEN_KEY);
@@ -113,6 +153,7 @@ function sameNarration(a: Settings['narration'], b: Settings['narration']) {
 }
 
 export async function discover(point: Point, force = false) {
+  await suggestPackDownload(point).catch(() => undefined);
   const session = readSession();
   if (!session || scanInProgress || !validPoint(point)) return;
   scanInProgress = true;

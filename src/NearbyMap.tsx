@@ -7,6 +7,7 @@ import { Article, discoveryCircle, distanceBetween, excerpt, Hint, Point, validP
 import { readPackText, visiblePackPins } from './statePacks';
 import type { PackPin, StatePack } from './statePacks';
 import { readHint, readSeenArticleIds } from './storage';
+import { suggestPackDownload } from './discovery';
 import { Button, color, Panel, styles } from './ui';
 
 const onlineStyle = 'https://tiles.openfreemap.org/styles/liberty';
@@ -46,6 +47,9 @@ export function NearbyMap({ language, radius, installed, historyKey, openHint, o
   const seen = useMemo(() => readSeenArticleIds(language), [language, historyKey]);
   const hasDownloads = installed.some(pack => pack.language === language);
   const radiusShape = useMemo(() => point ? discoveryCircle(point, radius) : undefined, [point, radius]);
+  useEffect(() => {
+    if (point) void suggestPackDownload(point).catch(() => undefined);
+  }, [point, language, installed]);
 
   useEffect(() => {
     let mounted = true;

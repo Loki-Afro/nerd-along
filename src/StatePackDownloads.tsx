@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
 import * as Location from 'expo-location';
-import { locate } from './discovery';
+import { locate, suggestPackDownload } from './discovery';
 import { Article } from './model';
 import { germanStates, stateFor } from './regions';
 import { downloadStatePack, fetchStatePacks, formatSize, installedStatePacks, isPackUpdate, packKey, removeStatePack, StatePack } from './statePacks';
@@ -17,7 +17,9 @@ async function locateState() {
       locate(),
       new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 12_000); }),
     ]);
-    return point ? stateFor(point) : undefined;
+    if (!point) return undefined;
+    await suggestPackDownload(point).catch(() => undefined);
+    return stateFor(point);
   } finally { clearTimeout(timer); }
 }
 
@@ -34,6 +36,10 @@ export function useStatePackDownloads(defaultLanguage: Article['language']) {
   const [loading, setLoading] = useState(false);
   const [catalogError, setCatalogError] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState('');
+  const suggestState = useCallback((code: string, language: Article['language']) => {
+    setState(germanStates.find(state => state.code === code));
+    setLanguage(language);
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -46,15 +52,23 @@ export function useStatePackDownloads(defaultLanguage: Article['language']) {
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { setLanguage(defaultLanguage); }, [defaultLanguage]);
   useEffect(() => {
-    if (dismissed) return;
     let active = true;
-    void Location.getForegroundPermissionsAsync().then(async permission => {
-      if (!permission.granted || !active) return;
-      const match = await locateState();
-      if (active && match) setState(match);
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [dismissed]);
+    let checking = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (!permission.granted || !active) return;
+        const match = await locateState();
+        if (active && match) setState(match);
+      } catch { /* The state list remains available without a location fix. */ }
+      finally { checking = false; }
+    };
+    void check();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void check(); });
+    return () => { active = false; listener.remove(); };
+  }, []);
 
   async function findState() {
     setLocating(true);
@@ -107,7 +121,7 @@ export function useStatePackDownloads(defaultLanguage: Article['language']) {
     ]);
   }
 
-  return { dismissed, dismiss, state, locating, locationMessage, findState, language, setLanguage,
+  return { dismissed, dismiss, state, suggestState, locating, locationMessage, findState, language, setLanguage,
     catalog, installed, downloading, loading, catalogError, refresh, downloadMessage, download, remove };
 }
 
@@ -152,12 +166,13 @@ export function StatePackBrowser({ data, discoveryLanguage }: { data: Downloads;
     <View style={styles.row}><Button label="Refresh downloads" disabled={data.loading}
       onPress={() => { void data.refresh(); }} /></View>
     {data.downloadMessage !== '' && <Text accessibilityLiveRegion="polite" style={styles.copy}>{data.downloadMessage}</Text>}
-    {germanStates.map(state => {
+    {[...germanStates].sort((a, b) => Number(b.code === data.state?.code) - Number(a.code === data.state?.code)).map(state => {
       const current = data.catalog.get(packKey(state.code, data.language));
       const saved = data.installed.find(item => item.state === state.code && item.language === data.language);
       const isDownloading = Boolean(current && current.file === data.downloading?.file);
       const update = Boolean(saved && current && isPackUpdate(current, saved));
       return <Panel key={state.code}>
+        {state.code === data.state?.code && <Text style={styles.label}>Suggested for your location</Text>}
         <Text style={styles.subtitle}>{state.name}</Text>
         <Text style={styles.small}>{isDownloading ? 'Downloading…' : saved
           ? `${saved.format === 2 ? 'Full text' : 'Introductions'} downloaded · ${formatSize(saved.bytes)}` : current

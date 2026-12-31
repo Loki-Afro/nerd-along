@@ -93,6 +93,7 @@ function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
   const [settings, setSettings] = useState(readSettings);
   const statePacks = useStatePackDownloads(settings.language);
+  const suggestState = statePacks.suggestState;
   const [hints, setHints] = useState(readHints);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [session, setSession] = useState(readSession);
@@ -127,6 +128,14 @@ function Companion() {
     const database = onDiscoveryChange(() => { if (AppState.currentState === 'active') refresh(); });
     const openFromNotification = (response: Notifications.NotificationResponse) => {
       void Notifications.clearLastNotificationResponseAsync();
+      const data = response.notification.request.content.data;
+      if (data?.kind === 'download-state' && typeof data.state === 'string'
+        && (data.language === 'en' || data.language === 'de')) {
+        suggestState(data.state, data.language);
+        setActiveHint(null);
+        setTab('downloads');
+        return;
+      }
       if (response.actionIdentifier === SETTINGS_ACTION) {
         setActiveHint(null);
         setTab('settings');
@@ -154,7 +163,7 @@ function Companion() {
     const last = Notifications.getLastNotificationResponse();
     if (last) openFromNotification(last);
     return () => { app.remove(); database.remove(); notifications.remove(); };
-  }, [refresh]);
+  }, [refresh, suggestState]);
 
   useEffect(() => {
     if (!session || session.background) return;

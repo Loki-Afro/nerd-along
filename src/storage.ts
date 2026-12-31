@@ -79,6 +79,8 @@ export function readScan() { return readState<Scan>('scan'); }
 export function saveScan(scan: Scan | null) { writeState('scan', scan); }
 export function readStatus() { return readState<string>('status'); }
 export function saveStatus(status: string) { writeState('status', status); }
+export function readDownloadPrompt() { return readState<string>('downloadPrompt'); }
+export function saveDownloadPrompt(key: string | null) { writeState('downloadPrompt', key); }
 export function readSnoozeUntil() { return readState<number>('snoozeUntil') ?? 0; }
 export function snoozeNotifications(responseId: string) {
   const connection = db();
@@ -101,6 +103,7 @@ export function dismissStatePackPrompt() { writeState('statePackPromptDismissed'
 export function readStatePacks() { return readState<StatePack[]>('statePacks') ?? []; }
 export function saveStatePack(pack: StatePack) {
   writeState('statePacks', [...readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language), pack]);
+  if (readDownloadPrompt() === `${pack.state}:${pack.language}`) saveDownloadPrompt(null);
 }
 export function deleteStatePack(pack: StatePack) {
   writeState('statePacks', readStatePacks().filter(item => item.state !== pack.state || item.language !== pack.language));

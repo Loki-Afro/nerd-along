@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { openDatabaseAsync, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
+import * as Notifications from 'expo-notifications';
 import { Article, cleanWikipediaIntro, DISCOVERY_RADIUS, distanceBetween, Point, validPoint } from './model';
 import { germanStates, isStateCode } from './regions';
 import { readStatePacks, saveStatePack, deleteStatePack } from './storage';
@@ -90,6 +91,7 @@ export async function downloadStatePack(pack: StatePack) {
     } finally { await db.closeAsync(); }
     partial.moveSync(destination, { overwrite: true });
     saveStatePack(pack);
+    await Notifications.dismissNotificationAsync(`download-${pack.state}-${pack.language}`).catch(() => undefined);
     if (old && old.file !== pack.file) removePackFile(old);
   } finally {
     try {
