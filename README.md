@@ -51,6 +51,8 @@ In audio mode, Android attempts to speak while you’re nerding along. Backgroun
 
 **Map** opens centered on your current location when permission is granted. Pan to browse your downloaded articles anywhere on the map. All downloaded articles in the viewport remain represented at every zoom level, with individual markers as you zoom out. Seen markers identify articles you have opened or finished listening to. Unread hints keep their new markers.
 
+The map waits for a location before choosing its initial view. A translucent circle around your location shows the discovery radius configured in Settings.
+
 The OpenStreetMap basemap is served online by OpenFreeMap. Downloaded pins remain visible on a plain background if the basemap fails to load. The map uses the Wikipedia language selected in Settings. [OpenFreeMap](https://openfreemap.org/quick_start/)
 
 ## Configure optional AI narration

@@ -49,6 +49,23 @@ export function distanceBetween(a: Point, b: Point) {
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, haversine)));
 }
 
+export function discoveryCircle(point: Point, radius: number): GeoJSON.Feature<GeoJSON.Polygon> {
+  const latitude = point.latitude * Math.PI / 180;
+  const longitude = point.longitude * Math.PI / 180;
+  const angularRadius = radius / 6_371_000;
+  const ring: number[][] = [];
+  for (let step = 0; step < 64; step++) {
+    const bearing = step * 2 * Math.PI / 64;
+    const lat = Math.asin(Math.sin(latitude) * Math.cos(angularRadius)
+      + Math.cos(latitude) * Math.sin(angularRadius) * Math.cos(bearing));
+    const lon = longitude + Math.atan2(Math.sin(bearing) * Math.sin(angularRadius) * Math.cos(latitude),
+      Math.cos(angularRadius) - Math.sin(latitude) * Math.sin(lat));
+    ring.push([((lon * 180 / Math.PI + 540) % 360) - 180, lat * 180 / Math.PI]);
+  }
+  ring.push([...ring[0]]);
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
+}
+
 export function validPoint(point: Point) {
   return Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90
     && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180;

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Camera, GeoJSONSource, Layer, Map as NativeMap } from '@maplibre/maplibre-react-native';
 import type { CameraRef, InitialViewState, MapProps, MapRef, ViewState } from '@maplibre/maplibre-react-native';
-import { Article, distanceBetween, excerpt, Hint, Point, validPoint } from './model';
+import { Article, discoveryCircle, distanceBetween, excerpt, Hint, Point, validPoint } from './model';
 import { readPackText, visiblePackPins } from './statePacks';
 import type { PackPin, StatePack } from './statePacks';
 import { readHint, readSeenArticleIds } from './storage';
@@ -15,7 +15,7 @@ const offlineStyle: MapProps['mapStyle'] = {
   sources: {},
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#23362e' } }],
 };
-const initialCamera: InitialViewState = { center: [10.45, 51.16], zoom: 5.2 };
+const fallbackCamera: InitialViewState = { center: [10.45, 51.16], zoom: 5.2 };
 const locationZoom = 15;
 // Explicit native props avoid unset numeric values hiding overlays or inserting them under the basemap.
 // MapLibre clamps this index to the end of the current style's layer stack.
@@ -26,16 +26,15 @@ type Permission = { granted: boolean; canAskAgain: boolean };
 
 function coordinates(point: Point): [number, number] { return [point.longitude, point.latitude]; }
 
-export function NearbyMap({ language, installed, historyKey, openHint, openDownloads }:
-  { language: Article['language']; installed: StatePack[]; historyKey?: string; openHint: (hint: Hint) => void; openDownloads: () => void }) {
+export function NearbyMap({ language, radius, installed, historyKey, openHint, openDownloads }:
+  { language: Article['language']; radius: number; installed: StatePack[]; historyKey?: string; openHint: (hint: Hint) => void; openDownloads: () => void }) {
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
-  const mapReady = useRef(false);
-  const centered = useRef(false);
   const requestedLocation = useRef(false);
   const openingPin = useRef<symbol | null>(null);
   const [permission, setPermission] = useState<Permission>();
   const [point, setPoint] = useState<Point>();
+  const [initialCamera, setInitialCamera] = useState<InitialViewState>();
   const [locationError, setLocationError] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
@@ -46,6 +45,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
   const [pinMessage, setPinMessage] = useState('');
   const seen = useMemo(() => readSeenArticleIds(language), [language, historyKey]);
   const hasDownloads = installed.some(pack => pack.language === language);
+  const radiusShape = useMemo(() => point ? discoveryCircle(point, radius) : undefined, [point, radius]);
 
   useEffect(() => {
     let mounted = true;
@@ -56,7 +56,12 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
           result = await Location.requestForegroundPermissionsAsync();
         }
         if (mounted) setPermission(result);
-      }).catch(() => undefined);
+      }).catch(() => {
+        if (mounted) {
+          setLocationError('Location access is unavailable.');
+          setInitialCamera(previous => previous ?? fallbackCamera);
+        }
+      });
     };
     check();
     const listener = AppState.addEventListener('change', state => { if (state === 'active') check(); });
@@ -66,7 +71,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
   useEffect(() => {
     if (!permission?.granted) {
       setPoint(undefined);
-      centered.current = false;
+      if (permission) setInitialCamera(previous => previous ?? fallbackCamera);
       return;
     }
     let mounted = true;
@@ -77,17 +82,29 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
       gotFix = true;
       setLocationError('');
       setPoint(previous => previous && distanceBetween(previous, next) < 70 ? previous : next);
+      setInitialCamera(previous => previous ?? { center: coordinates(next), zoom: locationZoom });
     };
     const timer = setTimeout(() => {
-      if (mounted && !gotFix) setLocationError('Location is taking a while. Check your device location settings.');
+      if (mounted && !gotFix) {
+        setLocationError('Location is taking a while. Check your device location settings.');
+        setInitialCamera(previous => previous ?? fallbackCamera);
+      }
     }, 15_000);
     void Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 200 })
       .then(last => { if (last && !gotFix) update(last.coords); }).catch(() => undefined);
     void Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 70, timeInterval: 30_000 },
       location => update(location.coords),
-      message => { if (mounted) setLocationError(message); },
+      message => {
+        if (mounted) {
+          setLocationError(message);
+        }
+      },
     ).then(result => { if (mounted) watcher = result; else result.remove(); })
-      .catch(() => { if (mounted) setLocationError('Could not get your location.'); });
+      .catch(() => {
+        if (mounted) {
+          setLocationError('Could not get your location.');
+        }
+      });
     return () => { mounted = false; clearTimeout(timer); watcher?.remove(); };
   }, [permission?.granted]);
 
@@ -109,13 +126,6 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
     }, 140);
     return () => { active = false; clearTimeout(timer); };
   }, [view, language, installed, hasDownloads]);
-
-  useEffect(() => {
-    if (point && !centered.current && mapReady.current) {
-      centered.current = true;
-      camera.current?.jumpTo({ center: coordinates(point), zoom: locationZoom });
-    }
-  }, [point]);
 
   const markers = useMemo(() => {
     const fresh: GeoJSON.Feature<GeoJSON.Point>[] = [];
@@ -176,41 +186,41 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
       return;
     }
     if (point) {
-      centered.current = true;
       camera.current?.easeTo({ center: coordinates(point), zoom: locationZoom, duration: 300 });
     }
   }
 
   return <View style={mapStyles.screen}>
-    <NativeMap
+    {initialCamera ? <NativeMap
       ref={map}
       style={StyleSheet.absoluteFill}
       androidView="texture"
       mapStyle={tilesUnavailable ? offlineStyle : onlineStyle}
       onDidFailLoadingMap={() => setTilesUnavailable(true)}
       onDidFinishLoadingMap={() => {
-        mapReady.current = true;
         void map.current?.getViewState().then(setView).catch(() => undefined);
-        if (point && !centered.current) {
-          centered.current = true;
-          camera.current?.jumpTo({ center: coordinates(point), zoom: locationZoom });
-        }
       }}
       onRegionDidChange={({ nativeEvent }) => {
-        if (nativeEvent.userInteraction) centered.current = true;
         setView({ bounds: nativeEvent.bounds, zoom: nativeEvent.zoom });
       }}
       onPress={() => selectPin('')}
       logo={false}
     >
       <Camera ref={camera} initialViewState={initialCamera} />
+      <GeoJSONSource id="discovery-radius" data={radiusShape ?? { type: 'FeatureCollection', features: [] }}>
+        <Layer id="discovery-radius-fill" type="fill" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24}
+          paint={{ 'fill-color': colors.location, 'fill-opacity': 0.1 }} />
+        <Layer id="discovery-radius-outline" type="line" afterId="discovery-radius-fill" minzoom={0} maxzoom={24}
+          paint={{ 'line-color': colors.location, 'line-opacity': 0.8, 'line-width': 2 }} />
+      </GeoJSONSource>
       {pins.length > 0 && <>
         <GeoJSONSource id="wiki-new-source" data={markers.fresh} cluster={false} maxzoom={18}
           onPress={event => {
             const id = event.nativeEvent.features[0]?.properties?.id;
             if (typeof id === 'string') { event.stopPropagation(); selectPin(id); }
           }}>
-          <Layer id="wiki-new-pins" type="circle" layerIndex={overlayLayerIndex} minzoom={0} maxzoom={24}
+          <Layer id="wiki-new-pins" type="circle" layerIndex={overlayLayerIndex}
+            afterId="discovery-radius-outline" minzoom={0} maxzoom={24}
             paint={{
               'circle-radius': 7, 'circle-color': colors.unseen,
               'circle-stroke-width': 2, 'circle-stroke-color': colors.contrast,
@@ -235,7 +245,10 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
           'circle-radius': 5, 'circle-color': colors.location, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
         }} />
       </GeoJSONSource>}
-    </NativeMap>
+    </NativeMap> : <View style={mapStyles.loading}>
+      <ActivityIndicator color={color.accent} />
+      <Text accessibilityLiveRegion="polite" style={styles.copy}>Finding your location…</Text>
+    </View>}
     <View pointerEvents="box-none" style={mapStyles.recenter}>
       <Button label={permission?.granted ? 'Center on me' : 'Find me'} disabled={permission?.granted && !point} onPress={findMe} />
     </View>
@@ -254,6 +267,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
           <Text style={styles.small}>◦ Seen</Text>
           <Text style={[styles.small, { color: '#91bbff' }]}>● You</Text>
         </View>
+        {radiusShape && <Text style={styles.small}>Discovery radius · {radius < 1000 ? `${radius} m` : `${radius / 1000} km`}</Text>}
         <Text accessibilityLiveRegion="polite" style={styles.small}>
           {!hasDownloads ? 'Download Wikipedia to see article pins.'
             : articlesUnavailable ? 'Could not load downloaded pins.'
@@ -272,6 +286,7 @@ export function NearbyMap({ language, installed, historyKey, openHint, openDownl
 
 const mapStyles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.background },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   recenter: { position: 'absolute', top: 12, right: 12 },
   details: { position: 'absolute', bottom: 40, left: 12, right: 12 },
   legend: { alignSelf: 'flex-start', borderRadius: 12, backgroundColor: color.panel, padding: 10, gap: 4 },

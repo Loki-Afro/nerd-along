@@ -311,7 +311,7 @@ function Companion() {
       <View style={styles.header}>
         <Text style={styles.wordmark}>Nerd Along</Text>
       </View>
-      {tab === 'map' ? <NearbyMap language={settings.language} installed={statePacks.installed}
+      {tab === 'map' ? <NearbyMap language={settings.language} radius={settings.discoveryRadius} installed={statePacks.installed}
         historyKey={String(historyRevision)} openHint={openHint}
         openDownloads={() => selectTab('downloads')} />
         : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
