@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ActivityIndicator, Alert, AppState, Linking, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View,
+  ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
@@ -91,6 +91,7 @@ function HintAudioButton({ hint, detail = false }: { hint: Hint; detail?: boolea
 
 function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
+  const tabHistory = useRef<Tab[]>(['outing']);
   const [settings, setSettings] = useState(readSettings);
   const statePacks = useStatePackDownloads(settings.language);
   const suggestState = statePacks.suggestState;
@@ -112,6 +113,13 @@ function Companion() {
   const busyRef = useRef(false);
   const outingBusyRef = useRef(false);
 
+  const navigateToTab = useCallback((next: Tab) => {
+    const history = tabHistory.current;
+    if (history[history.length - 1] === next) return;
+    history.push(next);
+    setTab(next);
+  }, []);
+
   const refresh = useCallback(() => {
     const next = readHints();
     setHints(next);
@@ -120,6 +128,19 @@ function Companion() {
     setSession(previous => previous?.id === currentSession?.id ? previous : currentSession);
     setStatus(readStatus());
   }, []);
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      const history = tabHistory.current;
+      if (history.length === 1) return false;
+      history.pop();
+      setProblem('');
+      setTab(history[history.length - 1]);
+      refresh();
+      return true;
+    });
+    return () => back.remove();
+  }, [refresh]);
 
   useEffect(() => {
     void restoreOuting().then(refresh).catch(error => setProblem(errorText(error)));
@@ -133,12 +154,12 @@ function Companion() {
         && (data.language === 'en' || data.language === 'de')) {
         suggestState(data.state, data.language);
         setActiveHint(null);
-        setTab('downloads');
+        navigateToTab('downloads');
         return;
       }
       if (response.actionIdentifier === SETTINGS_ACTION) {
         setActiveHint(null);
-        setTab('settings');
+        navigateToTab('settings');
         refresh();
         return;
       }
@@ -149,7 +170,7 @@ function Companion() {
       const hintId = response.notification.request.content.data?.hintId;
       const hint = typeof hintId === 'string' ? readHint(hintId) : null;
       if (!hint) return;
-      setTab('history');
+      navigateToTab('history');
       setReadingArticle(false);
       setActiveHint(hint);
       if (response.actionIdentifier === PLAY_ACTION) {
@@ -163,7 +184,7 @@ function Companion() {
     const last = Notifications.getLastNotificationResponse();
     if (last) openFromNotification(last);
     return () => { app.remove(); database.remove(); notifications.remove(); };
-  }, [refresh, suggestState]);
+  }, [refresh, suggestState, navigateToTab]);
 
   useEffect(() => {
     if (!session || session.background) return;
@@ -293,7 +314,7 @@ function Companion() {
 
   function selectTab(next: Tab) {
     setProblem('');
-    setTab(next);
+    navigateToTab(next);
     refresh();
   }
 
