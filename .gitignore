@@ -5,6 +5,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 __pycache__/
+/test-results/
 
 # Local configuration and signing material
 .env

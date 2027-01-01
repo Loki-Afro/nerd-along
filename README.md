@@ -17,7 +17,20 @@ npm run check
 
 The app suite covers activity permission timing and preferences, discovery cancellation and delivery, SQLite migrations and read history, snooze, device speech completion and interruption, configurable radius and map queries, article formatting, narration requests, and offline pack selection. Storage and pack query tests use real in-memory SQLite databases. Native Android APIs and external services use test doubles. Real sensor classification and Android rendering still need device or emulator checks.
 
-The **Tests** workflow runs on branch pushes and pull requests. Both release workflows run these same checks on their own commit before building and publishing APKs or Wikipedia packs. Failed or cancelled checks block publication. There is no Git hook; run `npm run check` before each push.
+The **Tests** workflow runs on branch pushes and pull requests. After the fast checks pass, it builds the release APK and runs Kotlin/AndroidX integration tests on a Google APIs Android 15 emulator. These cover permission opt-in and denial, native activity transitions, Back navigation, notification actions and unread status, and a notification surviving screen-off/forced Doze. Fixtures are synthetic and live in a separate test APK. The production APK contains no test controls. CI saves the instrumentation output, logcat and a screenshot as `android-test-results`.
+
+Both release workflows depend on the complete **Tests** workflow, including the emulator job, on their own commit before publishing APKs or Wikipedia packs. Failed or cancelled checks block publication. There is no Git hook; run `npm run check` before each push.
+
+To run the Android tests locally, start a disposable Google APIs API 35 emulator and build the two APKs. The test command resets Nerd Along's data on that emulator.
+
+```sh
+npx expo prebuild --platform android --no-install
+android/gradlew -p android :app:assembleRelease -PreactNativeArchitectures=x86_64
+android/gradlew -p tests/android assembleDebug
+npm run test:android
+```
+
+These emulator tests verify app behavior under synthetic events and Android power-state changes. They do not measure physical battery consumption or the accuracy of real movement classification.
 
 ## Run locally
 

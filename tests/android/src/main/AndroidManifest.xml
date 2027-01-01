@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="Nerd Along tests" />
+  <instrumentation
+    android:name="androidx.test.runner.AndroidJUnitRunner"
+    android:targetPackage="app.placecompanion.prototype"
+    android:functionalTest="true" />
+</manifest>
