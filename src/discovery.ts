@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 import { distanceBetween, excerpt, factKey, Hint, Point, selectArticle, Settings, validPoint } from './model';
 import { playHint, stopHint } from './playback';
+import { activityAllowsDiscovery } from './activity';
 import { narrate } from './sources';
 import { installedStatePacks, nearbyPackArticles, readPackText } from './statePacks';
 import { stateFor } from './regions';
@@ -27,7 +28,7 @@ let downloadCheckInProgress = false;
 let requestedDownloadPermission = false;
 
 export async function suggestPackDownload(point: Point) {
-  if (!validPoint(point) || downloadCheckInProgress) return;
+  if (!validPoint(point) || downloadCheckInProgress || !activityAllowsDiscovery()) return;
   downloadCheckInProgress = true;
   try {
     const state = stateFor(point);
@@ -79,7 +80,7 @@ export function removeProviderToken() { return SecureStore.deleteItemAsync(TOKEN
 
 Notifications.setNotificationHandler({
   handleNotification: async () => {
-    const visible = Date.now() >= readSnoozeUntil();
+    const visible = Date.now() >= readSnoozeUntil() && activityAllowsDiscovery();
     return { shouldShowBanner: visible, shouldShowList: visible, shouldPlaySound: visible, shouldSetBadge: false };
   },
 });
@@ -118,7 +119,7 @@ export async function notificationPermission(request: boolean) {
 }
 
 async function notifyHint(hint: Hint) {
-  if (Date.now() < readSnoozeUntil() || readHint(hint.id)?.readAt) return;
+  if (Date.now() < readSnoozeUntil() || readHint(hint.id)?.readAt || !activityAllowsDiscovery()) return;
   if (!await notificationPermission(false)) return;
   await Notifications.scheduleNotificationAsync({
     identifier: `hint-${hint.id}`,
@@ -134,7 +135,7 @@ async function notifyHint(hint: Hint) {
 
 async function deliver(hint: Hint, alerts: ReturnType<typeof readSettings>['alerts']) {
   if (alerts === 'quiet') return;
-  if (Date.now() < readSnoozeUntil()) return;
+  if (Date.now() < readSnoozeUntil() || !activityAllowsDiscovery()) return;
   const foreground = AppState.currentState === 'active';
   if (alerts === 'audio' && (foreground || Platform.OS === 'android')) {
     await playHint(hint, foreground ? () => { void notifyHint(hint).catch(() => undefined); } : undefined);
@@ -156,6 +157,10 @@ export async function discover(point: Point, force = false) {
   await suggestPackDownload(point).catch(() => undefined);
   const session = readSession();
   if (!session || scanInProgress || !validPoint(point)) return;
+  if (!activityAllowsDiscovery()) {
+    updateStatus(session.id, 'Waiting for an allowed activity');
+    return;
+  }
   scanInProgress = true;
   try {
     const settings = readSettings();
@@ -211,7 +216,7 @@ export async function discover(point: Point, force = false) {
 
     const latest = readSettings();
     if (readSession()?.id !== session.id || latest.language !== article.language || distance > latest.discoveryRadius
-      || Date.now() < readSnoozeUntil()) return;
+      || Date.now() < readSnoozeUntil() || !activityAllowsDiscovery()) return;
     if (!saved && narrated && !sameNarration(settings.narration, latest.narration)) {
       text = fallback;
       narrated = false;

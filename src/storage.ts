@@ -1,5 +1,5 @@
 import { addDatabaseChangeListener, openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
-import { Article, cleanWikipediaIntro, DEFAULT_SETTINGS, excerpt, factKey, Hint, Point, Settings } from './model';
+import { ACTIVITY_KINDS, Article, cleanWikipediaIntro, DEFAULT_SETTINGS, excerpt, factKey, Hint, Point, Settings } from './model';
 import type { StatePack } from './statePacks';
 
 type Session = { id: string; background: boolean };
@@ -54,6 +54,14 @@ export function readSettings() {
   }>('settings');
   const narration = { ...DEFAULT_SETTINGS.narration, ...saved?.narration };
   const radius = saved?.discoveryRadius;
+  const activity = {
+    enabled: saved?.activity?.enabled === true,
+    allowed: { ...DEFAULT_SETTINGS.activity.allowed },
+  };
+  for (const kind of ACTIVITY_KINDS) {
+    const value = saved?.activity?.allowed?.[kind];
+    if (typeof value === 'boolean') activity.allowed[kind] = value;
+  }
   if (!narration.articleTextConsent) narration.enabled = false;
   narration.interests = saved?.narration?.interests ?? saved?.interests ?? [];
   return {
@@ -64,6 +72,7 @@ export function readSettings() {
     discoveryRadius: typeof radius === 'number' && Number.isFinite(radius) && radius > 0
       ? radius : DEFAULT_SETTINGS.discoveryRadius,
     language: saved?.language ?? DEFAULT_SETTINGS.language,
+    activity,
     narration,
   };
 }

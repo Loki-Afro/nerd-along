@@ -47,6 +47,8 @@ When your location is in a state without a pack for your selected Wikipedia lang
 
 Article notifications offer **Play hint**, **Snooze**, and **Sensitivity**. Sensitivity opens Settings. Snooze silences discovery notifications and automatic audio for the duration selected in **Settings → Delivery → Snooze**, with a 15-minute default and 30-minute and one-hour choices. The app preserves snooze across restarts. Discovery can continue on its next normal location update after snooze expires. Older history entries retain their existing seen status when upgrading.
 
+On Android, **Settings → Activity detection** optionally limits discoveries by estimated activity. It starts off. Enabling it requests physical activity permission and registers Google Play services activity transitions. Choose independently whether stationary, walking, running, cycling, vehicle travel, and Unknown allow discoveries. Stationary, walking, and Unknown initially allow them. Unknown also applies before the first estimate or when recognition is unavailable. Detection delays and real-world accuracy vary by device.
+
 In audio mode, Android attempts to speak while you’re nerding along. Background notifications include a **Play hint** action. On iOS that action opens the app and plays the hint. Install a system speech voice for the desired language before testing offline playback. Force-stopping the app can stop background tracking. [Expo background location behavior](https://docs.expo.dev/versions/v56.0.0/sdk/location/#background-location)
 
 ## Map downloaded articles

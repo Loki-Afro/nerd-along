@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View,
+  ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Platform, Pressable, ScrollView, StatusBar, Switch, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
@@ -19,6 +19,8 @@ import { Button, color, Field, Panel, Segment, styles } from './ui';
 import { StatePackBrowser, StatePackSuggestion, useStatePackDownloads } from './StatePackDownloads';
 import { NearbyMap } from './NearbyMap';
 import { OfflineArticle } from './OfflineArticle';
+import { ActivitySettings } from './ActivitySettings';
+import { syncActivityDetection } from './activity';
 
 const tabs = [
   { id: 'outing', label: 'Nerd Along', icon: '⌖' },
@@ -91,6 +93,7 @@ function HintAudioButton({ hint, detail = false }: { hint: Hint; detail?: boolea
 
 function Companion() {
   const [tab, setTab] = useState<Tab>('outing');
+  const [activityPage, setActivityPage] = useState(false);
   const tabHistory = useRef<Tab[]>(['outing']);
   const [settings, setSettings] = useState(readSettings);
   const statePacks = useStatePackDownloads(settings.language);
@@ -114,6 +117,7 @@ function Companion() {
   const outingBusyRef = useRef(false);
 
   const navigateToTab = useCallback((next: Tab) => {
+    setActivityPage(false);
     const history = tabHistory.current;
     if (history[history.length - 1] === next) return;
     history.push(next);
@@ -131,6 +135,10 @@ function Companion() {
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activityPage) {
+        setActivityPage(false);
+        return true;
+      }
       const history = tabHistory.current;
       if (history.length === 1) return false;
       history.pop();
@@ -140,12 +148,17 @@ function Companion() {
       return true;
     });
     return () => back.remove();
-  }, [refresh]);
+  }, [refresh, activityPage]);
 
   useEffect(() => {
     void restoreOuting().then(refresh).catch(error => setProblem(errorText(error)));
     void readProviderToken(readSettings().narration.endpoint).then(value => setHasToken(Boolean(value))).catch(() => undefined);
-    const app = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    const syncActivity = () => {
+      void syncActivityDetection().then(() => { setSettings(readSettings()); refresh(); })
+        .catch(error => setProblem(errorText(error)));
+    };
+    syncActivity();
+    const app = AppState.addEventListener('change', state => { if (state === 'active') syncActivity(); });
     const database = onDiscoveryChange(() => { if (AppState.currentState === 'active') refresh(); });
     const openFromNotification = (response: Notifications.NotificationResponse) => {
       void Notifications.clearLastNotificationResponseAsync();
@@ -393,8 +406,10 @@ function Companion() {
           {hints.map(hint => <HintCard key={hint.id} hint={hint} showDate onOpen={() => openHint(hint)} />)}
         </>}
 
-        {tab === 'settings' && <>
+        {tab === 'settings' && (activityPage ? <ActivitySettings preferences={settings.activity}
+          onChange={activity => update({ activity })} back={() => setActivityPage(false)} /> : <>
           <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+          {Platform.OS === 'android' && <Button label="Activity detection" onPress={() => setActivityPage(true)} />}
           <Panel>
             <Text style={styles.subtitle}>Delivery</Text>
             <Text style={styles.label}>Snooze</Text>
@@ -459,7 +474,7 @@ function Companion() {
             </View>
             {providerMessage !== '' && <Text accessibilityLiveRegion="polite" style={styles.small}>{providerMessage}</Text>}
           </Panel>
-        </>}
+        </>)}
       </ScrollView>}
 
       <View style={styles.nav}>

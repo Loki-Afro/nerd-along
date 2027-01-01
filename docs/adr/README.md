@@ -8,3 +8,4 @@
 | [004](004-wikipedia-state-packs.md) | Downloadable Wikipedia state packs | Accepted |
 | [005](005-nearby-map.md) | OpenStreetMap basemap and nearby Wikipedia pins | Accepted |
 | [006](006-offline-articles-and-map-viewport.md) | Downloaded articles, map viewport, and AI interests | Accepted |
+| [007](007-android-activity-detection.md) | Optional Android activity detection | Accepted |

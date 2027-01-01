@@ -1,4 +1,7 @@
 export type Point = { latitude: number; longitude: number };
+export const ACTIVITY_KINDS = ['stationary', 'walking', 'running', 'cycling', 'vehicle', 'unknown'] as const;
+export type ActivityKind = typeof ACTIVITY_KINDS[number];
+export type ActivityPreferences = { enabled: boolean; allowed: Record<ActivityKind, boolean> };
 
 export type Article = {
   id: string;
@@ -15,6 +18,7 @@ export type Settings = {
   discoveryRadius: number;
   snoozeMinutes: number;
   language: Article['language'];
+  activity: ActivityPreferences;
   narration: { enabled: boolean; endpoint: string; model: string; interests: string[]; articleTextConsent: boolean };
 };
 
@@ -35,6 +39,10 @@ export const DEFAULT_SETTINGS: Settings = {
   discoveryRadius: 500,
   snoozeMinutes: 15,
   language: 'en',
+  activity: {
+    enabled: false,
+    allowed: { stationary: true, walking: true, running: false, cycling: false, vehicle: false, unknown: true },
+  },
   narration: { enabled: false, endpoint: '', model: '', interests: [], articleTextConsent: false },
 };
 
