@@ -13,6 +13,14 @@ type ActivityModule = {
 
 const native = Platform.OS === 'android' ? requireOptionalNativeModule<ActivityModule>('NerdActivity') : null;
 const unavailable: ActivityStatus = { activity: 'unknown', enabled: false, supported: false, permission: false };
+let changing = false;
+let nativeQueue = Promise.resolve();
+
+function runNative(operation: () => Promise<void>) {
+  const next = nativeQueue.catch(() => undefined).then(operation);
+  nativeQueue = next;
+  return next;
+}
 
 export function activityStatus() { return native?.getStatus() ?? unavailable; }
 
@@ -21,33 +29,43 @@ export function observeActivity(listener: (status: ActivityStatus) => void) {
 }
 
 export async function enableActivityDetection() {
-  if (!native || !native.getStatus().supported) throw new Error('Activity detection requires available Google Play services.');
-  if (Number(Platform.Version) >= 29) {
-    const permission = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION;
-    if (!await PermissionsAndroid.check(permission)) {
-      const result = await PermissionsAndroid.request(permission);
-      if (result !== PermissionsAndroid.RESULTS.GRANTED) return false;
+  changing = true;
+  try {
+    if (!native || !native.getStatus().supported) throw new Error('Activity detection requires available Google Play services.');
+    if (Number(Platform.Version) >= 29) {
+      const permission = PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION;
+      if (!await PermissionsAndroid.check(permission)) {
+        const result = await PermissionsAndroid.request(permission);
+        if (result !== PermissionsAndroid.RESULTS.GRANTED) return false;
+      }
     }
-  }
-  await native.start();
-  return true;
+    await runNative(() => native.start());
+    return true;
+  } finally { changing = false; }
 }
 
-export async function disableActivityDetection() { await native?.stop(); }
+export async function disableActivityDetection() {
+  changing = true;
+  try { if (native) await runNative(() => native.stop()); }
+  finally { changing = false; }
+}
 
 export async function syncActivityDetection() {
-  if (!native) return;
-  const settings = readSettings();
-  if (!settings.activity.enabled) {
-    if (native.getStatus().enabled) await native.stop();
-    return;
-  }
-  if (!native.getStatus().permission) {
-    saveSettings({ ...settings, activity: { ...settings.activity, enabled: false } });
-    await native.stop();
-    return;
-  }
-  await native.start();
+  if (!native || changing) return;
+  await runNative(async () => {
+    if (changing) return;
+    const settings = readSettings();
+    if (!settings.activity.enabled) {
+      if (native.getStatus().enabled) await native.stop();
+      return;
+    }
+    if (!native.getStatus().permission) {
+      saveSettings({ ...settings, activity: { ...settings.activity, enabled: false } });
+      await native.stop();
+      return;
+    }
+    await native.start();
+  });
 }
 
 export function activityAllowsDiscovery() {
