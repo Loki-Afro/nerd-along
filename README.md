@@ -4,6 +4,21 @@ An Android-first Expo app for Android and iOS that surfaces nearby Wikipedia art
 
 See the [architecture decision records](docs/adr/README.md).
 
+## Tests and checks
+
+Use Node.js 22.13 or newer and Python 3. Run all checks before pushing any changes.
+
+```sh
+npm ci
+npm run check
+```
+
+`npm run check` runs TypeScript checking, the app tests (`npm run test:app`), and the offline pack builder tests (`npm run test:packs`). `npm test` runs both test suites without type checking. Tests use Node's built-in test runner and Python's `unittest`; no emulator, API token, network connection, or downloaded Wikipedia pack is needed after dependencies are installed.
+
+The app suite covers activity permission timing and preferences, discovery cancellation and delivery, SQLite migrations and read history, snooze, device speech completion and interruption, configurable radius and map queries, article formatting, narration requests, and offline pack selection. Storage and pack query tests use real in-memory SQLite databases. Native Android APIs and external services use test doubles. Real sensor classification and Android rendering still need device or emulator checks.
+
+The **Tests** workflow runs on branch pushes and pull requests. Both release workflows run these same checks on their own commit before building and publishing APKs or Wikipedia packs. Failed or cancelled checks block publication. There is no Git hook; run `npm run check` before each push.
+
 ## Run locally
 
 Use Node.js 22, an Android SDK setup with API 36 and NDK `27.1.12297006`, and JDK 17 or 21 for Android. Use macOS with Xcode 26.4 or newer for iOS. [Expo SDK 56 platform requirements](https://docs.expo.dev/versions/v56.0.0/)
