@@ -15,7 +15,11 @@ concurrency:
   group: wiki-packs
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   extract:
+    needs: tests
     strategy:
       matrix:
         language: [de, en]
@@ -44,7 +48,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: extract
+    needs: [tests, extract]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
